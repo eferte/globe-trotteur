@@ -1,0 +1,51 @@
+// textes.blood - libelles des modes et des niveaux.
+namespace quizz
+
+pub fn nom_mode(m: u64) -> str {
+    match m {
+        0u64 => "Quel est ce pays ?",
+        1u64 => "Où se trouve ce pays ?",
+        2u64 => "À qui est ce drapeau ?",
+        3u64 => "Where is this country?",
+        _ => "Mélange",
+    }
+}
+
+pub fn aide_mode(m: u64) -> str {
+    match m {
+        0u64 => "Le globe tourne et s'arrête sur un pays : trouve son nom",
+        1u64 => "Un nom de pays : clique-le sur le globe",
+        2u64 => "Un drapeau : clique son pays sur le globe",
+        3u64 => "Un nom en anglais : clique le pays sur le globe",
+        _ => "Les quatre épreuves, au hasard",
+    }
+}
+
+pub fn nom_niveau(n: u64) -> str {
+    match n {
+        0u64 => "Facile",
+        1u64 => "Normal",
+        _ => "Expert",
+    }
+}
+
+pub fn aide_niveau(n: u64) -> str {
+    match n {
+        0u64 => "Les pays les plus connus",
+        1u64 => "Tous les pays, sauf les plus petits",
+        _ => "Tous les pays, micro-États compris",
+    }
+}
+
+pub fn mention(bonnes: u64, total: u64) -> str {
+    if bonnes == total { return "Sans faute ! Tu connais ta planète." }
+    if bonnes * 10u64 >= total * 7u64 { return "Bien joué, belle culture géographique !" }
+    if bonnes * 10u64 >= total * 4u64 { return "Pas mal ! Encore un tour du monde ?" }
+    "Le monde est vaste… on retente ?"
+}
+
+pub fn nom_son_globe(k: u64) -> str {
+    match k {
+        0u64 => "Roue", 1u64 => "Harpe", 2u64 => "Synthé", _ => "Souffle",
+    }
+}

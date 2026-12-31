@@ -1,0 +1,112 @@
+// camera.blood - camera autour du globe : repere de vue, projection, pointage, vol anime.
+namespace quizz
+
+pub const DIST_MIN: f32 = 1.12
+pub const DIST_MAX: f32 = 4.6
+pub const DIST_REPOS: f32 = 3.2
+pub const MENU_W: f32 = 430.0
+
+// Repere de vue : `c` pointe du centre du globe vers la camera, `e` vers l'est, `n` vers le nord.
+@derive(Copy) pub struct Vue { e: V3, n: V3, c: V3, d: f32, f: f32, cx: f32, cy: f32, lim: f32, r: f32 }
+
+pub fn cross(a: V3, b: V3) -> V3 { V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
+
+pub fn vue(g: Jeu) -> Vue {
+    let (sl, cl) = std.f32.sin_cos(g.lat * 0.01745329)
+    let (so, co) = std.f32.sin_cos(g.lon * 0.01745329)
+    let f = 0.98 * std.f32.min(g.w, g.h)
+    let cx = if g.ecran == E_MENU && g.w > 900.0 { (g.w + MENU_W) * 0.5 } else { g.w * 0.5 }
+    Vue {
+        e: V3 { x: -so, y: 0.0, z: -co }, n: V3 { x: -sl * co, y: cl, z: sl * so }, c: V3 { x: cl * co, y: sl, z: -cl * so },
+        d: g.dist, f, cx, cy: if g.ecran == E_JEU { g.h * 0.54 } else { g.h * 0.5 }, lim: 1.0 / g.dist, r: f / std.f32.sqrt(g.dist * g.dist - 1.0),
+    }
+}
+
+// Point de la sphere sous le pixel (x, y) ; faux si le pixel est hors du globe.
+pub fn pointer(u: Vue, x: f32, y: f32) -> (V3, bool) {
+    let dx = (x - u.cx) / u.f
+    let dy = -(y - u.cy) / u.f
+    let a = dx * dx + dy * dy + 1.0
+    let disc = u.d * u.d - a * (u.d * u.d - 1.0)
+    if disc < 0.0 { return (u.c, false) }
+    let t = (u.d - std.f32.sqrt(disc)) / a
+    let px = t * dx
+    let py = t * dy
+    let pz = u.d - t
+    (unit(V3 { x: px * u.e.x + py * u.n.x + pz * u.c.x, y: px * u.e.y + py * u.n.y + pz * u.c.y, z: px * u.e.z + py * u.n.z + pz * u.c.z }), true)
+}
+
+// Distance de camera qui cadre un pays de rayon angulaire `rayon`.
+pub fn dist_pour(rayon: f32) -> f32 { std.f32.clamp(1.0 + rayon * 9.0, 1.9, 3.4) }
+
+// Lance un vol vers (lon, lat, dist), en faisant d'abord `tours` tours complets.
+pub fn voler(mut g: Jeu, lon: f32, lat: f32, dist: f32, tours: f32, dur: f32) {
+    let d = std.f32.rem_euclid(lon - g.lon + 180.0, 360.0) - 180.0
+    g.lon0 = g.lon
+    g.lat0 = g.lat
+    g.dist0 = g.dist
+    g.lon1 = g.lon + d + 360.0 * tours * (if d < 0.0 { -1.0 } else { 1.0 })
+    g.lat1 = std.f32.clamp(lat, -80.0, 80.0)
+    g.dist1 = dist
+    g.vt = 0.0
+    g.vdur = dur
+    g.vol = true
+    g.vlon = 0.0
+    g.vlat = 0.0
+}
+
+pub fn finir_vol(mut g: Jeu) {
+    if g.vol {
+        g.vt = g.vdur
+        camera_tick(mut g, 0.0)
+    }
+}
+
+pub fn camera_tick(mut g: Jeu, dt: f32) {
+    if g.vol {
+        g.vt = g.vt + dt
+        let t = std.f32.clamp(g.vt / g.vdur, 0.0, 1.0)
+        let q = 1.0 - t
+        let e = 1.0 - q * q * q * q
+        let recul = std.f32.max(0.0, DIST_REPOS - std.f32.max(g.dist0, g.dist1)) * std.f32.sin(t * 3.14159)
+        g.lon = g.lon0 + (g.lon1 - g.lon0) * e
+        g.lat = g.lat0 + (g.lat1 - g.lat0) * e
+        g.dist = g.dist0 + (g.dist1 - g.dist0) * e + recul * (1.0 - t)
+        if t >= 1.0 {
+            g.vol = false
+            g.lon = std.f32.rem_euclid(g.lon + 180.0, 360.0) - 180.0
+            if g.ecran == E_JEU && g.phase == P_VOL {
+                g.phase = P_REPONSE
+                g.t0 = g.temps
+            }
+        }
+    } else if !g.appui {
+        if g.ecran != E_JEU { g.vlon = g.vlon + (5.0 - g.vlon) * std.f32.min(1.0, dt * 1.5) }
+        g.lon = g.lon + g.vlon * dt
+        g.lat = g.lat + g.vlat * dt
+        let k = std.f32.exp(-2.5 * dt)
+        if g.ecran == E_JEU { g.vlon = g.vlon * k }
+        g.vlat = g.vlat * k
+    }
+    g.lat = std.f32.clamp(g.lat, -85.0, 85.0)
+}
+
+// Glisser la souris de (dx, dy) pixels fait tourner le globe sous le curseur.
+pub fn glisser(mut g: Jeu, dx: f32, dy: f32) {
+    let u = vue(g)
+    let k = (g.dist - 1.0) / u.f * 57.29578
+    let cl = std.f32.max(0.3, std.f32.cos(g.lat * 0.01745329))
+    let dlon = -dx * k / cl
+    let dlat = dy * k
+    g.lon = g.lon + dlon
+    g.lat = std.f32.clamp(g.lat + dlat, -85.0, 85.0)
+    g.vlon = g.vlon * 0.5 + dlon * 30.0
+    g.vlat = g.vlat * 0.5 + dlat * 30.0
+    g.vol = false
+}
+
+pub fn zoomer(mut g: Jeu, d: f32, precis: bool) {
+    let k = if precis { d * 0.004 } else if d > 0.0 { 0.12 } else { -0.12 }
+    g.dist = std.f32.clamp(1.0 + (g.dist - 1.0) * std.f32.exp(k), DIST_MIN, DIST_MAX)
+    if g.vol { g.dist1 = g.dist }
+}

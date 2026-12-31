@@ -1,0 +1,154 @@
+// entrees.blood - messages de l'interface et leur traitement (on).
+namespace quizz
+
+pub enum Msg {
+    Start
+    Tick
+    Souris { x: f32, y: f32, w: f32, h: f32 }
+    Appui { x: f32, y: f32 }
+    Relache { x: f32, y: f32 }
+    Lache
+    Molette { d: f32, precis: bool }
+    Mode { m: u64 }
+    Niveau { n: u64 }
+    Jouer
+    Choix { k: u64 }
+    Suivant
+    Menu
+    Params
+    Volume { musique: bool, v: u64 }
+    SonGlobe { k: u64 }
+    Rien
+    Nom { texte: str }
+    Signer
+    Passer
+    Classement
+}
+
+// Nombre qui change des que l'image du globe doit changer (camera, fenetre, ecran, marques).
+fn empreinte(g: Jeu) -> f32 {
+    let marques: u64 = 0u64
+    for i in 0..g.marques.len() { marques = marques * 31u64 % 1000003u64 + g.marques[i].to_u64() * (i + 1u64) }
+    g.lon * 1.7 + g.lat * 3.1 + g.dist * 977.0 + g.w * 0.37 + g.h * 0.53 + g.ecran.to_f32() * 11.0 + (g.survol + 2i64).to_f32() * 0.71
+        + (if g.voile { 5.5 } else { 0.0 }) + (marques % 100000u64).to_f32() * 0.013
+}
+
+fn clic_globe(mut g: Jeu, x: f32, y: f32) {
+    let (p, touche) = pointer(vue(g), x, y)
+    if touche { repondre_clic(mut g, p, pays_sous(g, p)) }
+}
+
+fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
+    match move msg {
+        Msg.Start => {
+            if !g.lance {
+                g.lance = true
+                cmds.after(std.time.millis(8), Msg.Tick)
+            }
+        }
+        Msg.Tick => {
+            let now = std.perf.now_ns()
+            let dt: f32 = if g.dernier > 0u64 { std.f32.min(0.05, (now - g.dernier).to_f32() / 1000000000.0) } else { 0.016 }
+            g.dernier = now
+            g.temps = g.temps + dt
+            camera_tick(mut g, dt)
+            if g.sauver {
+                g.sauver = false
+                let _ = try { std.sys.write_text("classement.dat", hall_texte(g))?; true } catch { std.sys.IoError => false }
+            }
+            if g.sauver_reglages {
+                g.sauver_reglages = false
+                let _ = try { std.sys.Fs.write("reglages.dat", reglages_octets(g))?; true } catch { std.sys.IoError => false }
+            }
+            // Le globe n'est redessine que s'il a change : a l'arret, le jeu ne coute presque rien.
+            let e = empreinte(g)
+            let bat = g.anneau >= 0i64
+            if e != g.empreinte || bat {
+                g.empreinte = e
+                render(mut g)
+                cmds.after(std.time.millis(15), Msg.Tick)
+            } else {
+                cmds.after(std.time.millis(40), Msg.Tick)
+            }
+        }
+        Msg.Souris { x, y, w, h } => {
+            g.w = w
+            g.h = h
+            if g.appui {
+                let dx = x - g.mx
+                let dy = y - g.my
+                g.acc = g.acc + std.f32.abs(dx) + std.f32.abs(dy)
+                if g.acc > 5.0 { g.bouge = true }
+                if g.bouge { glisser(mut g, dx, dy) }
+            } else if g.ecran == E_JEU && g.genre != M_PAYS && g.phase == P_REPONSE {
+                let (p, touche) = pointer(vue(g), x, y)
+                g.survol = if touche { pays_sous(g, p) } else { -1i64 }
+            }
+            g.mx = x
+            g.my = y
+        }
+        Msg.Appui { x, y } => {
+            g.appui = true
+            g.bouge = false
+            g.acc = 0.0
+            g.mx = x
+            g.my = y
+            g.vlon = 0.0
+            g.vlat = 0.0
+        }
+        Msg.Relache { x, y } => {
+            if g.appui && !g.bouge { clic_globe(mut g, x, y) }
+            g.appui = false
+        }
+        Msg.Lache => g.appui = false,
+        Msg.Molette { d, precis } => zoomer(mut g, d, precis),
+        Msg.Mode { m } => {
+            g.mode = m
+            g.sons.push(S_CLIC)
+        }
+        Msg.Niveau { n } => {
+            g.niveau = n
+            g.sons.push(S_CLIC)
+        }
+        Msg.Jouer => {
+            g.params = false
+            nouvelle_partie(mut g)
+        }
+        Msg.Choix { k } => if !g.params { repondre_choix(mut g, k) },
+        Msg.Suivant => {
+            if g.saisie { inscrire(mut g, g.nom.clone()) } else if g.classement { g.classement = false } else if g.params { g.params = false } else if g.ecran == E_MENU || g.ecran == E_BILAN { nouvelle_partie(mut g) } else { suivante(mut g) }
+        }
+        Msg.Menu => {
+            g.sons.push(S_CLIC)
+            if g.saisie { g.saisie = false } else if g.classement { g.classement = false } else if g.params { g.params = false } else if g.ecran != E_MENU { au_menu(mut g) }
+        }
+        Msg.Params => {
+            g.params = !g.params
+            g.appui = false
+            g.sons.push(S_CLIC)
+        }
+        Msg.Volume { musique, v } => {
+            if musique { g.vol_musique = std.num.min(v, VOL_MAX) } else { g.vol_sons = std.num.min(v, VOL_MAX) }
+            g.sauver_reglages = true
+            g.sons.push(S_CLIC)
+        }
+        Msg.SonGlobe { k } => {
+            // le choix se fait a l'oreille : on joue le son retenu
+            g.son_globe = std.num.min(k, SONS_GLOBE - 1u64)
+            g.sauver_reglages = true
+            g.sons.push(S_VOL)
+        }
+        Msg.Rien => {}
+        Msg.Nom { texte } => if texte.len() <= NOM_MAX { g.nom = texte },
+        Msg.Signer => inscrire(mut g, g.nom.clone()),
+        Msg.Passer => g.saisie = false,
+        Msg.Classement => {
+            g.classement = !g.classement
+            g.sons.push(S_CLIC)
+        }
+    }
+    if g.viser_nom {
+        g.viser_nom = false
+        cmds.focus(ui.key("root").child("bilan").child("carte").child("nom"))
+    }
+}

@@ -1,0 +1,25 @@
+// primitives.blood - primitives 2D : triangles, quadrilateres, traits.
+namespace quizz
+
+pub const FL: u32 = 56u32
+pub fn rgba(r: f32, gg: f32, b: f32, a: f32) -> ui.Color { ui.Color { r, g: gg, b, a } }
+pub fn terne(c: ui.Color, k: f32) -> ui.Color { ui.Color { r: c.r * k, g: c.g * k, b: c.b * k, a: c.a } }
+
+pub fn tri1(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, c: ui.Color) {
+    out.push(ui.engine.tri_inst(ax, ay, bx, by, cx, cy, c, c, c, 1.0, ui.engine.NO_CLIP, FL))
+}
+
+pub fn quad(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, cx: f32, cy: f32, dx: f32, dy: f32, c: ui.Color) {
+    tri1(mut out, ax, ay, bx, by, cx, cy, c)
+    tri1(mut out, ax, ay, cx, cy, dx, dy, c)
+}
+
+pub fn trait(mut out: Vec<ui.engine.TriInst>, ax: f32, ay: f32, bx: f32, by: f32, wd: f32, c: ui.Color) {
+    let dx = bx - ax
+    let dy = by - ay
+    let len = std.f32.sqrt(dx * dx + dy * dy)
+    if len < 0.01 { return }
+    let nx = -dy / len * wd * 0.5
+    let ny = dx / len * wd * 0.5
+    quad(mut out, ax + nx, ay + ny, bx + nx, by + ny, bx - nx, by - ny, ax - nx, ay - ny, c)
+}

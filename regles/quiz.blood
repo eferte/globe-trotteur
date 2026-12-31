@@ -1,0 +1,187 @@
+// quiz.blood - regles : vivier de pays, questions, reponses, score, records.
+namespace quizz
+
+pub const KM2_NORMAL: f32 = 20000.0   // km2 : en dessous, le pays n'est propose qu'au niveau expert
+pub const POINTS: u64 = 100u64        // points d'une bonne reponse
+pub const BONUS_VITESSE: f32 = 50.0   // points en plus pour une reponse immediate
+pub const DUREE_BONUS: f32 = 10.0     // secondes : le bonus de vitesse tombe a zero
+pub const BONUS_SERIE: u64 = 10u64    // points par bonne reponse deja enchainee
+pub const SERIE_PLAFOND: u64 = 5u64   // la serie ne rapporte plus au-dela
+pub const TOLERANCE: f32 = 0.03       // rad : un clic en mer aussi pres d'un pays compte pour lui
+pub const TOUT_PETIT: f32 = 0.012     // rad : rayon sous lequel un clic voisin suffit
+
+pub fn vivier(g: Jeu, niveau: u64) -> Vec<u64> {
+    let v: Vec<u64> = []
+    for i in 0..g.m.pays.len() {
+        let ok = g.m.pays[i].jouable && g.m.pays[i].drapeau >= 0i64
+        let pris = if niveau == N_FACILE { g.m.pays[i].facile } else if niveau == N_NORMAL { g.m.pays[i].km2 >= KM2_NORMAL } else { true }
+        if ok && pris { v.push(i) }
+    }
+    v
+}
+
+pub fn nouvelle_partie(mut g: Jeu) {
+    let v = vivier(g, g.niveau)
+    g.rng.shuffle(mut v.items.slice_mut(0u64, v.len()))
+    g.questions = []
+    for i in 0..std.num.min(QUESTIONS, v.len()) { g.questions.push(v[i]) }
+    g.qi = 0u64
+    g.score = 0u64
+    g.serie = 0u64
+    g.serie_max = 0u64
+    g.bonnes = 0u64
+    g.rates = []
+    g.duree = 0.0
+    g.saisie = false
+    g.place = -1i64
+    g.classement = false
+    g.ecran = if g.questions.len() > 0u64 { E_JEU } else { E_MENU }
+    g.sons.push(S_DEPART)
+    if g.ecran == E_JEU { question(mut g) }
+}
+
+fn effacer(mut g: Jeu) {
+    for i in 0..g.marques.len() { g.marques[i] = K_RIEN }
+    g.voile = false
+    g.anneau = -1i64
+    g.clic = -1i64
+    g.survol = -1i64
+    g.choix = []
+}
+
+// Trois autres pays du vivier, tires parmi les plus proches de la cible, melanges avec elle.
+fn propositions(mut g: Jeu, cible: u64) {
+    let v = vivier(g, g.niveau)
+    let voisins: Vec<u64> = []
+    let large = if g.niveau == N_FACILE { 14u64 } else { 8u64 }
+    while voisins.len() < large && voisins.len() + 1u64 < v.len() {
+        let best: i64 = -1i64
+        let bd: f32 = 9.0
+        for k in 0..v.len() {
+            let d = angle(g.m.pays[v[k]].centre, g.m.pays[cible].centre)
+            if v[k] != cible && !voisins.contains(v[k]) && d < bd {
+                bd = d
+                best = v[k].to_i64()
+            }
+        }
+        if best < 0i64 { break }
+        voisins.push(best.to_u64())
+    }
+    g.rng.shuffle(mut voisins.items.slice_mut(0u64, voisins.len()))
+    g.choix = [cible]
+    for k in 0..std.num.min(3u64, voisins.len()) { g.choix.push(voisins[k]) }
+    g.rng.shuffle(mut g.choix.items.slice_mut(0u64, g.choix.len()))
+}
+
+pub fn question(mut g: Jeu) {
+    effacer(mut g)
+    let cible = g.questions[g.qi]
+    g.genre = if g.mode == M_MELANGE { g.rng.below(4u64) } else { g.mode }
+    g.juste = false
+    g.gain = 0u64
+    if g.genre == M_PAYS {
+        propositions(mut g, cible)
+        g.marques[cible] = K_CIBLE
+        g.voile = true
+        g.anneau = cible.to_i64()
+        g.phase = P_VOL
+        g.sons.push(S_VOL)
+        let c = g.m.pays[cible].centre
+        voler(mut g, lon_de(c), lat_de(c), dist_pour(g.m.pays[cible].rayon_p), 1.0, 2.6)
+    } else {
+        g.phase = P_REPONSE
+        g.t0 = g.temps
+        voler(mut g, g.lon, g.lat * 0.5, DIST_REPOS, 0.0, 0.9)
+    }
+    g.drap = if g.genre == M_DRAPEAU { drapeau(g, cible) } else { [] }
+}
+
+fn verdict(mut g: Jeu, juste: bool) {
+    let cible = g.questions[g.qi]
+    g.juste = juste
+    g.phase = P_VERDICT
+    g.sons.push(if juste { S_BON } else { S_FAUX })
+    g.duree = g.duree + std.f32.max(0.0, g.temps - g.t0)
+    if juste {
+        let dt = std.f32.max(0.0, g.temps - g.t0)
+        let vite = (BONUS_VITESSE * std.f32.max(0.0, 1.0 - dt / DUREE_BONUS)).to_u64()
+        g.gain = POINTS + vite + BONUS_SERIE * std.num.min(g.serie, SERIE_PLAFOND)
+        g.score = g.score + g.gain
+        g.serie = g.serie + 1u64
+        g.serie_max = std.num.max(g.serie_max, g.serie)
+        g.bonnes = g.bonnes + 1u64
+    } else {
+        g.gain = 0u64
+        g.serie = 0u64
+        g.rates.push(cible)
+    }
+    g.marques[cible] = K_BON
+    g.voile = true
+    g.anneau = cible.to_i64()
+    g.survol = -1i64
+    g.drap = drapeau(g, cible)
+    let c = g.m.pays[cible].centre
+    voler(mut g, lon_de(c), lat_de(c), dist_pour(g.m.pays[cible].rayon_p), 0.0, 1.3)
+}
+
+// Mode « quel pays » : le joueur choisit la proposition `k`.
+pub fn repondre_choix(mut g: Jeu, k: u64) {
+    if g.ecran != E_JEU || g.genre != M_PAYS || g.phase != P_REPONSE || k >= g.choix.len() { return }
+    g.clic = g.choix[k].to_i64()
+    verdict(mut g, g.choix[k] == g.questions[g.qi])
+}
+
+pub fn clic_juste(g: Jeu, cible: u64, p: V3, sous: i64) -> bool {
+    if sous == cible.to_i64() { return true }
+    let pres: f32 = 9.0
+    for k in 0..g.m.pays[cible].spots.len() { pres = std.f32.min(pres, angle(p, g.m.pays[cible].spots[k])) }
+    if sous < 0i64 { return pres < TOLERANCE }
+    g.m.pays[cible].rayon < TOUT_PETIT && pres < TOLERANCE * 0.7
+}
+
+// Modes « ou est » : le joueur clique le point `p` du globe, sur le pays `sous` (-1 en mer).
+pub fn repondre_clic(mut g: Jeu, p: V3, sous: i64) {
+    if g.ecran != E_JEU || g.genre == M_PAYS || g.phase != P_REPONSE { return }
+    let cible = g.questions[g.qi]
+    let juste = clic_juste(g, cible, p, sous)
+    if !juste && sous < 0i64 { return }
+    g.clic = if juste { cible.to_i64() } else { sous }
+    if !juste { g.marques[sous.to_u64()] = K_FAUX }
+    verdict(mut g, juste)
+}
+
+pub fn suivante(mut g: Jeu) {
+    if g.ecran != E_JEU || g.phase != P_VERDICT { return }
+    g.qi = g.qi + 1u64
+    if g.qi < g.questions.len() {
+        question(mut g)
+        return
+    }
+    effacer(mut g)
+    g.drap = []
+    g.ecran = E_BILAN
+    let premier = g.score > meilleur(g, g.mode, g.niveau)
+    g.saisie = merite(g)
+    g.viser_nom = g.saisie
+    g.nom = ""
+    g.place = -1i64
+    g.sons.push(if premier && g.saisie { S_RECORD } else { S_FIN })
+    voler(mut g, g.lon, 20.0, DIST_REPOS, 0.0, 1.2)
+}
+
+pub fn au_menu(mut g: Jeu) {
+    effacer(mut g)
+    g.drap = []
+    g.ecran = E_MENU
+    voler(mut g, g.lon, 20.0, DIST_REPOS, 0.0, 1.0)
+}
+
+pub fn reglages_lus(mut g: Jeu, b: [u8]) {
+    if b.len() >= 2u64 {
+        g.vol_sons = std.num.min(b[0u64].to_u64(), VOL_MAX)
+        g.vol_musique = std.num.min(b[1u64].to_u64(), VOL_MAX)
+    }
+    if b.len() >= 3u64 && b[2u64].to_u64() < SONS_GLOBE { g.son_globe = b[2u64].to_u64() }
+}
+
+pub fn reglages_octets(g: Jeu) -> Vec<u8> { [g.vol_sons.to_u8(), g.vol_musique.to_u8(), g.son_globe.to_u8()] }

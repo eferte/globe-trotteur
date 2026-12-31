@@ -1,0 +1,14 @@
+.blood/
+*.exe
+*.dll
+*.pdb
+*.lib
+*.exp
+*.o
+*.obj
+/quizz
+build/
+dist/
+tools/node_modules/
+classement.dat
+reglages.dat

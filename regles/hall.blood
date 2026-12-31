@@ -1,0 +1,89 @@
+// hall.blood - classement (Hall of Fame) : un tableau par epreuve et par niveau, trie par score puis par temps.
+namespace quizz
+
+pub fn duree_ms(g: Jeu) -> u64 { (g.duree * 1000.0).to_u64() }
+
+fn devant(a: Entree, b: Entree) -> bool { a.score > b.score || (a.score == b.score && a.ms < b.ms) }
+
+// Rangs dans `g.hall` des lignes du tableau (mode, niveau), de la meilleure a la moins bonne.
+pub fn tableau(g: Jeu, mode: u64, niveau: u64) -> Vec<u64> {
+    let t: Vec<u64> = []
+    for i in 0..g.hall.len() {
+        if g.hall[i].mode == mode && g.hall[i].niveau == niveau {
+            let at = t.len()
+            t.push(i)
+            while at > 0u64 && devant(g.hall[i], g.hall[t[at - 1u64]]) {
+                t[at] = t[at - 1u64]
+                at = at - 1u64
+            }
+            t[at] = i
+        }
+    }
+    t
+}
+
+pub fn meilleur(g: Jeu, mode: u64, niveau: u64) -> u64 {
+    let t = tableau(g, mode, niveau)
+    if t.len() == 0u64 { 0u64 } else { g.hall[t[0u64]].score }
+}
+
+// La partie qui vient de finir a-t-elle sa place dans son tableau ?
+pub fn merite(g: Jeu) -> bool {
+    if g.score == 0u64 { return false }
+    let t = tableau(g, g.mode, g.niveau)
+    if t.len() < HALL_PLACES { return true }
+    let d = g.hall[t[t.len() - 1u64]]
+    g.score > d.score || (g.score == d.score && duree_ms(g) < d.ms)
+}
+
+// Nom tel qu'il sera garde : sans separateur ni saut de ligne, sans espaces autour.
+pub fn nom_propre(nom: str) -> str { nom.replace(";", " ").replace("\n", " ").replace("\r", " ").trim().clone() }
+
+// Inscrit la partie sous `nom`. Un nom vide n'inscrit rien.
+pub fn inscrire(mut g: Jeu, nom: str) {
+    g.saisie = false
+    let propre = nom_propre(nom)
+    if propre.len() == 0u64 || !merite(g) { return }
+    g.hall.push(Entree { mode: g.mode, niveau: g.niveau, score: g.score, ms: duree_ms(g), nom: propre })
+    let t = tableau(g, g.mode, g.niveau)
+    if t.len() > HALL_PLACES {
+        // la derniere ligne du tableau sort
+        let dehors = t[t.len() - 1u64]
+        let garde: Vec<Entree> = []
+        for i in 0..g.hall.len() {
+            if i != dehors { garde.push(Entree { mode: g.hall[i].mode, niveau: g.hall[i].niveau, score: g.hall[i].score, ms: g.hall[i].ms, nom: g.hall[i].nom.clone() }) }
+        }
+        g.hall = garde
+    }
+    let t2 = tableau(g, g.mode, g.niveau)
+    for k in 0..t2.len() {
+        if t2[k] == g.hall.len() - 1u64 { g.place = k.to_i64() }
+    }
+    g.sauver = true
+    g.sons.push(S_RECORD)
+}
+
+// Fichier `classement.dat` : une ligne « mode;niveau;score;ms;nom » par entree.
+pub fn hall_texte(g: Jeu) -> str {
+    let s: str = ""
+    for i in 0..g.hall.len() { s.push("${g.hall[i].mode};${g.hall[i].niveau};${g.hall[i].score};${g.hall[i].ms};${g.hall[i].nom}\n") }
+    s
+}
+
+pub fn hall_lu(texte: str) -> Vec<Entree> {
+    let h: Vec<Entree> = []
+    for l in texte.lines() {
+        let c = l.split(";")
+        if c.len() == 5u64 {
+            let mode = std.num.parse_u64(c[0u64]) ?? 99u64
+            let niveau = std.num.parse_u64(c[1u64]) ?? 99u64
+            let score = std.num.parse_u64(c[2u64]) ?? 0u64
+            let ms = std.num.parse_u64(c[3u64]) ?? 0u64
+            let nom = nom_propre(c[4u64])
+            if mode < MODES && niveau < 3u64 && score > 0u64 && nom.len() > 0u64 { h.push(Entree { mode, niveau, score, ms, nom }) }
+        }
+    }
+    h
+}
+
+pub fn temps_lisible(ms: u64) -> str { "${ms / 1000u64},${ms % 1000u64 / 100u64} s" }

@@ -1,0 +1,234 @@
+// quiz_tests.blood - tests des regles, du pointage sur le globe et d'une partie complete.
+namespace quizz
+
+fn pays_de(g: Jeu, a2: str) -> u64 {
+    for i in 0..g.m.pays.len() {
+        if g.m.pays[i].a2 == a2 { return i }
+    }
+    9999u64
+}
+
+fn viser(mut g: Jeu, i: u64) {
+    let c = g.m.pays[i].centre
+    g.vol = false
+    g.lon = lon_de(c)
+    g.lat = lat_de(c)
+    g.dist = 2.0
+}
+
+// Clic au centre de l'ecran de jeu, la ou la camera regarde.
+fn cliquer_centre(mut g: Jeu) needs { std.sys.Fs } {
+    let u = vue(g)
+    let cmds = ui.Cmds.new<Msg>()
+    on(mut g, Msg.Appui { x: u.cx, y: u.cy }, mut cmds)
+    on(mut g, Msg.Relache { x: u.cx, y: u.cy }, mut cmds)
+}
+
+test "le monde se charge avec noms et drapeaux" {
+    provide { std.sys.Host } {
+        let g = charger()
+        assert g.ok
+        let fr = pays_de(g, "FR")
+        assert g.m.pays[fr].fr == "France"
+        assert g.m.pays[pays_de(g, "DE")].en == "Germany"
+        assert g.m.pays[pays_de(g, "DE")].fr == "Allemagne"
+        assert g.m.pays[fr].drapeau >= 0i64
+        assert drapeau(g, fr).len() > 1000u64
+    }
+}
+
+test "les viviers grandissent avec le niveau" {
+    provide { std.sys.Host } {
+        let g = charger()
+        let f = vivier(g, N_FACILE).len()
+        let n = vivier(g, N_NORMAL).len()
+        let e = vivier(g, N_EXPERT).len()
+        assert f >= 50u64 && f < n && n < e && e >= 190u64
+    }
+}
+
+test "le centre d'un pays est dans ce pays" {
+    provide { std.sys.Host } {
+        let g = charger()
+        for a2 in ["FR", "BR", "RU", "AU", "US", "JP", "ZA", "FJ"] {
+            let i = pays_de(g, a2)
+            assert pays_sous(g, g.m.pays[i].centre) == i.to_i64()
+        }
+        assert pays_sous(g, lonlat(-30.0, 0.0)) == -1i64
+    }
+}
+
+test "pointer le centre de l'ecran donne le point vise" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.ecran = E_JEU
+        viser(mut g, pays_de(g, "IN"))
+        let u = vue(g)
+        let (p, touche) = pointer(u, u.cx, u.cy)
+        assert touche && angle(p, g.m.pays[pays_de(g, "IN")].centre) < 0.001
+        let (q, hors) = pointer(u, u.cx + u.r * 1.2, u.cy)
+        assert !hors
+    }
+}
+
+test "un clic en mer tout pres d'une ile compte, un clic lointain non" {
+    provide { std.sys.Host } {
+        let g = charger()
+        let mt = pays_de(g, "MT")
+        let c = g.m.pays[mt].centre
+        assert clic_juste(g, mt, lonlat(lon_de(c) + 0.6, lat_de(c)), -1i64)
+        assert !clic_juste(g, mt, lonlat(lon_de(c) + 6.0, lat_de(c)), -1i64)
+        assert !clic_juste(g, pays_de(g, "FR"), g.m.pays[pays_de(g, "ES")].centre, pays_de(g, "ES").to_i64())
+    }
+}
+
+test "une partie de dix questions, toutes justes, au clic" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.mode = M_NOM
+        g.niveau = N_NORMAL
+        nouvelle_partie(mut g)
+        assert g.ecran == E_JEU && g.questions.len() == QUESTIONS
+        for q in 0..QUESTIONS {
+            assert g.phase == P_REPONSE
+            viser(mut g, g.questions[g.qi])
+            cliquer_centre(mut g)
+            assert g.phase == P_VERDICT && g.juste
+            suivante(mut g)
+        }
+        assert g.ecran == E_BILAN && g.bonnes == QUESTIONS && g.serie_max == QUESTIONS
+        assert g.score >= QUESTIONS * POINTS
+    }
+}
+
+test "une mauvaise reponse coupe la serie et marque le pays clique" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.mode = M_ANGLAIS
+        g.niveau = N_FACILE
+        nouvelle_partie(mut g)
+        g.serie = 3u64
+        let cible = g.questions[0u64]
+        let autre = g.questions[1u64]
+        viser(mut g, autre)
+        cliquer_centre(mut g)
+        assert g.phase == P_VERDICT && !g.juste && g.serie == 0u64 && g.score == 0u64
+        assert g.marques[autre] == K_FAUX && g.marques[cible] == K_BON && g.rates.len() == 1u64
+    }
+}
+
+test "quel pays : quatre propositions distinctes dont la bonne" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.mode = M_PAYS
+        g.niveau = N_EXPERT
+        nouvelle_partie(mut g)
+        let cible = g.questions[0u64]
+        assert g.choix.len() == 4u64 && g.choix.contains(cible) && g.phase == P_VOL
+        for a in 0..4u64 {
+            for b in (a + 1u64)..4u64 { assert g.choix[a] != g.choix[b] }
+        }
+        repondre_choix(mut g, 0u64)
+        assert g.phase == P_VOL
+        finir_vol(mut g)
+        assert g.phase == P_REPONSE
+        for k in 0..4u64 {
+            if g.choix[k] == cible { repondre_choix(mut g, k) }
+        }
+        assert g.juste && g.score >= POINTS
+    }
+}
+
+fn partie_finie(mut g: Jeu, mode: u64, niveau: u64, score: u64, secondes: f32) {
+    g.mode = mode
+    g.niveau = niveau
+    g.score = score
+    g.duree = secondes
+    g.ecran = E_BILAN
+    g.place = -1i64
+    g.saisie = merite(g)
+}
+
+test "le classement trie par score puis par temps, par epreuve et par niveau" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.hall = []
+        partie_finie(mut g, M_NOM, N_FACILE, 900u64, 40.0)
+        inscrire(mut g, "Ada")
+        partie_finie(mut g, M_NOM, N_FACILE, 1200u64, 55.0)
+        inscrire(mut g, "Bob")
+        partie_finie(mut g, M_NOM, N_FACILE, 1200u64, 30.0)
+        inscrire(mut g, "Cleo")
+        assert g.place == 0i64
+        partie_finie(mut g, M_NOM, N_EXPERT, 500u64, 10.0)
+        inscrire(mut g, "Dan")
+        let t = tableau(g, M_NOM, N_FACILE)
+        assert t.len() == 3u64 && g.hall[t[0u64]].nom == "Cleo" && g.hall[t[1u64]].nom == "Bob" && g.hall[t[2u64]].nom == "Ada"
+        assert tableau(g, M_NOM, N_EXPERT).len() == 1u64 && tableau(g, M_PAYS, N_FACILE).len() == 0u64
+        assert meilleur(g, M_NOM, N_FACILE) == 1200u64 && meilleur(g, M_DRAPEAU, N_NORMAL) == 0u64
+    }
+}
+
+test "un nom vide ou un abandon n'inscrit rien" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.hall = []
+        let cmds = ui.Cmds.new<Msg>()
+        partie_finie(mut g, M_PAYS, N_NORMAL, 800u64, 20.0)
+        assert g.saisie
+        on(mut g, Msg.Nom { texte: "   " }, mut cmds)
+        on(mut g, Msg.Suivant, mut cmds)
+        assert g.hall.len() == 0u64 && !g.saisie && !g.sauver
+        partie_finie(mut g, M_PAYS, N_NORMAL, 800u64, 20.0)
+        on(mut g, Msg.Nom { texte: "Zoé" }, mut cmds)
+        on(mut g, Msg.Menu, mut cmds)
+        assert g.hall.len() == 0u64 && !g.saisie && g.ecran == E_BILAN
+        partie_finie(mut g, M_PAYS, N_NORMAL, 800u64, 20.0)
+        on(mut g, Msg.Nom { texte: "Zoé" }, mut cmds)
+        on(mut g, Msg.Suivant, mut cmds)
+        assert g.hall.len() == 1u64 && g.hall[0u64].nom == "Zoé" && g.place == 0i64 && g.sauver
+    }
+}
+
+test "un tableau garde dix lignes et refuse un score trop faible" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.hall = []
+        for k in 0..12u64 {
+            partie_finie(mut g, M_DRAPEAU, N_EXPERT, 100u64 + k * 10u64, 30.0)
+            inscrire(mut g, "J${k}")
+        }
+        let t = tableau(g, M_DRAPEAU, N_EXPERT)
+        assert t.len() == HALL_PLACES && g.hall[t[0u64]].score == 210u64 && g.hall[t[9u64]].score == 120u64
+        partie_finie(mut g, M_DRAPEAU, N_EXPERT, 110u64, 5.0)
+        assert !g.saisie
+        partie_finie(mut g, M_DRAPEAU, N_EXPERT, 0u64, 5.0)
+        assert !g.saisie
+    }
+}
+
+test "le classement survit a l'ecriture, meme avec un nom piege" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.hall = []
+        partie_finie(mut g, M_ANGLAIS, N_NORMAL, 1350u64, 42.35)
+        inscrire(mut g, " Léa; la reine ")
+        let lu = hall_lu(hall_texte(g))
+        assert lu.len() == 1u64 && lu[0u64].nom == "Léa  la reine" && lu[0u64].score == 1350u64 && lu[0u64].ms == 42350u64
+        assert lu[0u64].mode == M_ANGLAIS && lu[0u64].niveau == N_NORMAL
+        assert hall_lu("n'importe quoi\n1;2;3\n9;0;100;5;X\n").len() == 0u64
+        assert temps_lisible(42350u64) == "42,3 s"
+    }
+}
+
+test "chaque pays propose a un code unique, et l'Australie est le continent" {
+    provide { std.sys.Host } {
+        let g = charger()
+        let v = vivier(g, N_EXPERT)
+        for a in 0..v.len() {
+            for b in (a + 1u64)..v.len() { assert g.m.pays[v[a]].a2 != g.m.pays[v[b]].a2 }
+        }
+        let au = pays_de(g, "AU")
+        assert g.m.pays[au].km2 > 7000000.0 && g.m.pays[au].jouable
+    }
+}

@@ -1,0 +1,414 @@
+// hud.blood - interface : menu, bandeau de question, propositions, verdict, bilan (draw).
+namespace quizz
+
+pub const BARRE: f32 = 56.0
+pub const BAS_W: f32 = 840.0
+pub const BAS_H: f32 = 176.0
+pub const BILAN_W: f32 = 560.0
+
+// Vrai si (x, y) tombe sur un panneau a boutons : le clic leur revient, pas au globe.
+pub fn dans_hud(g: Jeu, x: f32, y: f32, w: f32, h: f32) -> bool {
+    if g.params || g.classement { return true }
+    if g.ecran == E_MENU { return x < MENU_W }
+    if g.ecran == E_BILAN { return std.f32.abs(x - w * 0.5) < BILAN_W * 0.5 }
+    if y < BARRE { return true }
+    let bas = g.phase == P_VERDICT || (g.genre == M_PAYS && g.phase == P_REPONSE)
+    bas && y > h - BAS_H - 22.0 && std.f32.abs(x - w * 0.5) < BAS_W * 0.5
+}
+
+fn vide(mut v: ui.View<Msg>, key: str) { v.row(key, ui.Box { h: .Fixed(1.0) }, |mut _v| {}) }
+
+// Bouton a libelle centre : `fond` porte les couleurs du cadre, `encre` celles du texte.
+fn bouton(mut v: ui.View<Msg>, key: str, label: str, w: ui.Sizing, h: f32, fond: ui.StyleId, encre: ui.StyleId, move msg: Msg) {
+    v.row(key, ui.Box { w, h: .Fixed(h), align: .Center, justify: .Center, style: fond }) { mut v =>
+        v.on_click(move msg)
+        v.row("l", ui.Box { w: .Hug }) { mut v => v.text("t", label, encre) }
+    }
+}
+
+// Bouton a roue dentee qui ouvre les parametres.
+fn engrenage(g: Jeu, mut v: ui.View<Msg>, key: str) {
+    let fond = v.style(ui.Style { bg: .Some(ui.Color.srgb(34u8, 46u8, 96u8, 1.0)), hover_bg: .Some(ui.Color.srgb(56u8, 74u8, 140u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(76u8, 98u8, 170u8, 1.0)), radius: 8.0 })
+    v.row(key, ui.Box { w: .Fixed(38.0), h: .Fixed(38.0), align: .Center, justify: .Center, style: fond }) { mut v =>
+        v.on_click(Msg.Params)
+        v.row("r", ui.Box { w: .Fixed(ROUE), h: .Fixed(ROUE) }) { mut v => v.tris(g.roue.view_of()) }
+    }
+}
+
+fn reglage(g: Jeu, mut v: ui.View<Msg>, key: str, nom: str, niveau: u64, musique: bool) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let lab = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_SEMIBOLD } })
+    let val = v.style(ui.Style { color: .Some(ui.Color.srgb(170u8, 186u8, 226u8, 1.0)), font: ui.Font { size_pt: 13.0 } })
+    let plein = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 214u8, 90u8, 1.0)), hover_bg: .Some(ui.Color.srgb(255u8, 232u8, 150u8, 1.0)), radius: 4.0 })
+    let creux = v.style(ui.Style { bg: .Some(ui.Color.srgb(44u8, 58u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(80u8, 100u8, 170u8, 1.0)), radius: 4.0 })
+    let coupe = v.style(ui.Style { bg: .Some(if niveau == 0u64 { ui.Color.srgb(200u8, 70u8, 80u8, 1.0) } else { ui.Color.srgb(44u8, 58u8, 110u8, 1.0) }), hover_bg: .Some(ui.Color.srgb(220u8, 90u8, 100u8, 1.0)), radius: 6.0 })
+    let coupe_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 12.0 } })
+    v.col(key, ui.Box { gap: 8.0 }) { mut v =>
+        v.row("t", ui.Box { align: .Center }) { mut v =>
+            v.text("n", nom, lab)
+            vide(mut v, "sp")
+            v.row("v", ui.Box { w: .Hug }) { mut v => v.text("v", if niveau == 0u64 { "coupé" } else { "${niveau} / ${VOL_MAX}" }, val) }
+        }
+        v.row("b", ui.Box { gap: 5.0, align: .Center }) { mut v =>
+            bouton(mut v, "z", "Couper", .Fixed(74.0), 30.0, coupe, coupe_t, Msg.Volume { musique, v: 0u64 })
+            for k in 1..(VOL_MAX + 1u64) {
+                v.row("s${k}", ui.Box { h: .Fixed(30.0), style: if k <= niveau { plein } else { creux } }) { mut v => v.on_click(Msg.Volume { musique, v: k }) }
+            }
+        }
+    }
+}
+
+fn parametres(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let voile = v.style(ui.Style { bg: .Some(ui.Color.srgb(2u8, 4u8, 14u8, 0.62)) })
+    let carte = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 18u8, 46u8, 0.98)), radius: 18.0, border_w: 1.0, border: .Some(ui.Color.srgb(80u8, 106u8, 180u8, 0.9)), pad: ui.Insets.all(26.0) })
+    let titre = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 24.0, face: ui.FACE_BOLD } })
+    let fermer = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 170u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(30u8, 200u8, 130u8, 1.0)), radius: 12.0 })
+    let fermer_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_BOLD } })
+    let lab = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_SEMIBOLD } })
+    let note = v.style(ui.Style { color: .Some(ui.Color.srgb(170u8, 186u8, 226u8, 1.0)), font: ui.Font { size_pt: 12.5 } })
+    let puce = v.style(ui.Style { bg: .Some(ui.Color.srgb(26u8, 36u8, 78u8, 0.9)), hover_bg: .Some(ui.Color.srgb(44u8, 60u8, 120u8, 1.0)), radius: 8.0, border_w: 1.0, border: .Some(ui.Color.srgb(52u8, 70u8, 130u8, 1.0)) })
+    let puce_on = v.style(ui.Style { bg: .Some(ui.Color.srgb(88u8, 66u8, 14u8, 0.95)), radius: 8.0, border_w: 2.0, border: .Some(ui.Color.srgb(255u8, 214u8, 90u8, 1.0)) })
+    let puce_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 13.0, face: ui.FACE_SEMIBOLD } })
+    v.col("params", ui.Box { h: .Fill, justify: .Center, align: .Center, style: voile }) { mut v =>
+        v.on_click(Msg.Params)
+        v.col("carte", ui.Box { w: .Fixed(470.0), gap: 20.0, style: carte }) { mut v =>
+            v.on_click(Msg.Rien)
+            v.text("t", "Paramètres", titre)
+            reglage(g, mut v, "sons", "Bruitages", g.vol_sons, false)
+            reglage(g, mut v, "mus", "Musique", g.vol_musique, true)
+            v.col("globe", ui.Box { gap: 8.0 }) { mut v =>
+                v.text("n", "Son du globe qui tourne", lab)
+                v.row("b", ui.Box { gap: 6.0 }) { mut v =>
+                    for k in 0..SONS_GLOBE { bouton(mut v, "g${k}", nom_son_globe(k), .Fill, 34.0, if g.son_globe == k { puce_on } else { puce }, puce_t, Msg.SonGlobe { k }) }
+                }
+                v.text("a", "Clique pour écouter.", note)
+            }
+            bouton(mut v, "ok", "Fermer", .Fill, 46.0, fermer, fermer_t, Msg.Params)
+        }
+    }
+}
+
+fn menu(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let pale = ui.Color.srgb(160u8, 176u8, 214u8, 1.0)
+    let or = ui.Color.srgb(255u8, 214u8, 90u8, 1.0)
+    let carte = v.style(ui.Style { bg: .Some(ui.Color.srgb(10u8, 16u8, 40u8, 0.86)), radius: 18.0, border_w: 1.0, border: .Some(ui.Color.srgb(70u8, 96u8, 170u8, 0.7)), pad: ui.Insets.all(22.0) })
+    let titre = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 34.0, face: ui.FACE_BOLD } })
+    let sous = v.style(ui.Style { color: .Some(pale), font: ui.Font { size_pt: 14.0 } })
+    let rub = v.style(ui.Style { color: .Some(or), font: ui.Font { size_pt: 11.0, face: ui.FACE_SEMIBOLD } })
+    let nom = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 15.0, face: ui.FACE_SEMIBOLD } })
+    let aide = v.style(ui.Style { color: .Some(pale), font: ui.Font { size_pt: 11.5 } })
+    let item = v.style(ui.Style { bg: .Some(ui.Color.srgb(26u8, 36u8, 78u8, 0.9)), hover_bg: .Some(ui.Color.srgb(44u8, 60u8, 120u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(60u8, 80u8, 150u8, 1.0)), radius: 10.0, border_w: 1.0, border: .Some(ui.Color.srgb(52u8, 70u8, 130u8, 1.0)) })
+    let item_on = v.style(ui.Style { bg: .Some(ui.Color.srgb(88u8, 66u8, 14u8, 0.95)), radius: 10.0, border_w: 2.0, border: .Some(or) })
+    let jouer = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 170u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(30u8, 200u8, 130u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(14u8, 140u8, 90u8, 1.0)), radius: 12.0 })
+    let jouer_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 19.0, face: ui.FACE_BOLD } })
+    v.col("menu", ui.Box { w: .Fixed(MENU_W), h: .Fill, justify: .Center, pad: ui.Insets.all(20.0) }) { mut v =>
+        v.col("carte", ui.Box { gap: 9.0, style: carte }) { mut v =>
+            v.row("tt", ui.Box { align: .Center }) { mut v =>
+                v.text("t", "Quiz du globe", titre)
+                vide(mut v, "sp")
+                engrenage(g, mut v, "roue")
+            }
+            v.text("s", "Fais tourner la planète et retrouve les pays.", sous)
+            vide(mut v, "e1")
+            v.text("r1", "ÉPREUVE", rub)
+            for m in 0..MODES {
+                v.col("m${m}", ui.Box { gap: 3.0, pad: ui.Insets.xy(12.0, 8.0), style: if g.mode == m { item_on } else { item } }) { mut v =>
+                    v.on_click(Msg.Mode { m })
+                    v.text("n", nom_mode(m), nom)
+                    v.text("a", aide_mode(m), aide)
+                }
+            }
+            vide(mut v, "e2")
+            v.text("r2", "NIVEAU", rub)
+            v.row("niv", ui.Box { gap: 8.0 }) { mut v =>
+                for n in 0..3u64 {
+                    v.col("n${n}", ui.Box { align: .Center, pad: ui.Insets.xy(6.0, 9.0), style: if g.niveau == n { item_on } else { item } }) { mut v =>
+                        v.on_click(Msg.Niveau { n })
+                        v.text("n", nom_niveau(n), nom)
+                    }
+                }
+            }
+            v.text("an", "${aide_niveau(g.niveau)} · ${vivier(g, g.niveau).len()} pays", aide)
+            vide(mut v, "e3")
+            bouton(mut v, "go", "JOUER", .Fill, 50.0, jouer, jouer_t, Msg.Jouer)
+            let rec = meilleur(g, g.mode, g.niveau)
+            v.row("bas", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+                v.text("rec", if rec > 0u64 { "Record : ${rec} points" } else { "Aucun score classé ici" }, aide)
+                vide(mut v, "sp")
+                bouton(mut v, "hall", "Classement", .Fixed(118.0), 32.0, item, nom, Msg.Classement)
+            }
+        }
+    }
+}
+
+fn barre(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let fond = v.style(ui.Style { bg: .Some(ui.Color.srgb(8u8, 12u8, 32u8, 0.82)) })
+    let txt = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 15.0, face: ui.FACE_SEMIBOLD } })
+    let score = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 214u8, 90u8, 1.0)), font: ui.Font { size_pt: 20.0, face: ui.FACE_BOLD } })
+    let serie = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 140u8, 90u8, 1.0)), font: ui.Font { size_pt: 15.0, face: ui.FACE_BOLD } })
+    let btn = v.style(ui.Style { bg: .Some(ui.Color.srgb(34u8, 46u8, 96u8, 1.0)), hover_bg: .Some(ui.Color.srgb(56u8, 74u8, 140u8, 1.0)), radius: 8.0, pad: ui.Insets.xy(12.0, 7.0) })
+    let btn_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 13.0, face: ui.FACE_REGULAR } })
+    let fait = v.style(ui.Style { bg: .Some(ui.Color.srgb(60u8, 230u8, 120u8, 1.0)), radius: 3.0 })
+    let ici = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 214u8, 90u8, 1.0)), radius: 3.0 })
+    let reste = v.style(ui.Style { bg: .Some(ui.Color.srgb(50u8, 62u8, 110u8, 1.0)), radius: 3.0 })
+    v.row("barre", ui.Box { h: .Fixed(BARRE), gap: 16.0, align: .Center, pad: ui.Insets.xy(16.0, 0.0), style: fond }) { mut v =>
+        bouton(mut v, "menu", "‹ Menu", .Fixed(86.0), 34.0, btn, btn_t, Msg.Menu)
+        v.row("q", ui.Box { w: .Hug }) { mut v => v.text("q", "Question ${g.qi + 1u64} / ${g.questions.len()}", txt) }
+        v.row("segs", ui.Box { w: .Hug, gap: 4.0, align: .Center }) { mut v =>
+            for i in 0..g.questions.len() {
+                v.row("s${i}", ui.Box { w: .Fixed(20.0), h: .Fixed(7.0), style: if i < g.qi { fait } else if i == g.qi { ici } else { reste } }, |mut _v| {})
+            }
+        }
+        vide(mut v, "sp")
+        if g.serie > 1u64 { v.row("se", ui.Box { w: .Hug }) { mut v => v.text("se", "Série ×${g.serie}", serie) } }
+        v.row("sc", ui.Box { w: .Hug }) { mut v => v.text("sc", "${g.score} pts", score) }
+        engrenage(g, mut v, "roue")
+    }
+}
+
+fn bandeau(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let fond = v.style(ui.Style { bg: .Some(ui.Color.srgb(8u8, 12u8, 32u8, 0.78)), radius: 16.0, pad: ui.Insets.xy(26.0, 12.0), border_w: 1.0, border: .Some(ui.Color.srgb(70u8, 96u8, 170u8, 0.6)) })
+    let petit = v.style(ui.Style { color: .Some(ui.Color.srgb(170u8, 186u8, 226u8, 1.0)), font: ui.Font { size_pt: 14.0 }, text_align: .Some(.Center) })
+    let gros = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 32.0, face: ui.FACE_BOLD }, text_align: .Some(.Center) })
+    let cadre = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), radius: 2.0 })
+    let cible = g.questions[g.qi]
+    v.row("ban", ui.Box { justify: .Center, pad: ui.Insets.xy(0.0, 14.0) }) { mut v =>
+        v.col("b", ui.Box { w: .Hug, gap: 6.0, align: .Center, style: fond }) { mut v =>
+            if g.genre == M_PAYS {
+                v.text("g", "Quel est ce pays ?", gros)
+            } else if g.genre == M_NOM {
+                v.text("p", "Clique sur le globe : où se trouve", petit)
+                v.text("g", g.m.pays[cible].fr, gros)
+            } else if g.genre == M_ANGLAIS {
+                v.text("p", "Click on the globe: where is", petit)
+                v.text("g", g.m.pays[cible].en, gros)
+            } else {
+                v.text("p", "Clique sur le globe : à quel pays appartient ce drapeau ?", petit)
+                v.row("d", ui.Box { w: .Fixed(DRAP_W), h: .Fixed(DRAP_H), style: cadre }) { mut v => v.tris(g.drap.view_of()) }
+            }
+        }
+    }
+}
+
+fn propositions_bas(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let btn = v.style(ui.Style { bg: .Some(ui.Color.srgb(20u8, 30u8, 72u8, 0.94)), hover_bg: .Some(ui.Color.srgb(52u8, 76u8, 160u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(70u8, 100u8, 190u8, 1.0)), radius: 14.0, border_w: 1.0, border: .Some(ui.Color.srgb(80u8, 110u8, 200u8, 0.9)) })
+    let btn_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 19.0, face: ui.FACE_SEMIBOLD } })
+    v.col("prop", ui.Box { w: .Fixed(BAS_W), h: .Fixed(BAS_H), gap: 12.0, justify: .End }) { mut v =>
+        for l in 0..2u64 {
+            v.row("l${l}", ui.Box { gap: 12.0 }) { mut v =>
+                for c in 0..2u64 {
+                    let k = l * 2u64 + c
+                    if k < g.choix.len() { bouton(mut v, "c${k}", "${k + 1u64}.  ${g.m.pays[g.choix[k]].fr}", .Fill, 62.0, btn, btn_t, Msg.Choix { k }) }
+                }
+            }
+        }
+    }
+}
+
+fn verdict_bas(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let vert = ui.Color.srgb(70u8, 235u8, 130u8, 1.0)
+    let rouge = ui.Color.srgb(255u8, 110u8, 110u8, 1.0)
+    let fond = v.style(ui.Style { bg: .Some(ui.Color.srgb(8u8, 12u8, 32u8, 0.9)), radius: 18.0, pad: ui.Insets.xy(22.0, 18.0), border_w: 2.0, border: .Some(if g.juste { vert } else { rouge }) })
+    let etat = v.style(ui.Style { color: .Some(if g.juste { vert } else { rouge }), font: ui.Font { size_pt: 15.0, face: ui.FACE_BOLD } })
+    let fr = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 30.0, face: ui.FACE_BOLD } })
+    let en = v.style(ui.Style { color: .Some(ui.Color.srgb(170u8, 186u8, 226u8, 1.0)), font: ui.Font { size_pt: 17.0 } })
+    let cadre = v.style(ui.Style { bg: .Some(ui.Color.srgb(255u8, 255u8, 255u8, 1.0)), radius: 2.0 })
+    let suite = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 170u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(30u8, 200u8, 130u8, 1.0)), pressed_bg: .Some(ui.Color.srgb(14u8, 140u8, 90u8, 1.0)), radius: 12.0 })
+    let suite_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 17.0, face: ui.FACE_BOLD } })
+    let cible = g.questions[g.qi]
+    let dernier = g.qi + 1u64 >= g.questions.len()
+    let mot = if g.juste {
+        if g.serie > 1u64 { "BRAVO !  +${g.gain} points  ·  série ×${g.serie}" } else { "BRAVO !  +${g.gain} points" }
+    } else if g.clic >= 0i64 {
+        if g.genre == M_PAYS { "RATÉ…  tu as répondu ${g.m.pays[g.clic.to_u64()].fr}" } else { "RATÉ…  tu as cliqué sur ${g.m.pays[g.clic.to_u64()].fr}" }
+    } else { "RATÉ…" }
+    v.col("verd", ui.Box { w: .Fixed(BAS_W), h: .Fixed(BAS_H), justify: .End }) { mut v =>
+        v.row("v", ui.Box { gap: 22.0, align: .Center, style: fond }) { mut v =>
+            v.row("d", ui.Box { w: .Fixed(DRAP_W), h: .Fixed(DRAP_H), style: cadre }) { mut v => v.tris(g.drap.view_of()) }
+            v.col("t", ui.Box { gap: 6.0 }) { mut v =>
+                v.text("e", mot, etat)
+                v.text("fr", g.m.pays[cible].fr, fr)
+                v.text("en", "English: ${g.m.pays[cible].en}", en)
+            }
+            bouton(mut v, "suite", if dernier { "Résultats  ⏎" } else { "Suivant  ⏎" }, .Fixed(160.0), 54.0, suite, suite_t, Msg.Suivant)
+        }
+    }
+}
+
+// Les dix lignes d'un tableau du classement ; `moi` (rang dans le tableau) est surligne.
+fn lignes_hall(g: Jeu, mut v: ui.View<Msg>, mode: u64, niveau: u64, moi: i64) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let pale = ui.Color.srgb(150u8, 166u8, 206u8, 1.0)
+    let or = ui.Color.srgb(255u8, 214u8, 90u8, 1.0)
+    let tete = v.style(ui.Style { color: .Some(pale), font: ui.Font { size_pt: 11.0, face: ui.FACE_SEMIBOLD } })
+    let txt = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 14.0 } })
+    let txt_moi = v.style(ui.Style { color: .Some(or), font: ui.Font { size_pt: 14.0, face: ui.FACE_BOLD } })
+    let gris = v.style(ui.Style { color: .Some(ui.Color.srgb(80u8, 94u8, 140u8, 1.0)), font: ui.Font { size_pt: 14.0 } })
+    let paire = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 34u8, 74u8, 0.8)), radius: 6.0 })
+    let impaire = v.style(ui.Style { radius: 6.0 })
+    let surligne = v.style(ui.Style { bg: .Some(ui.Color.srgb(96u8, 72u8, 14u8, 0.95)), radius: 6.0 })
+    let t = tableau(g, mode, niveau)
+    v.col("hall", ui.Box { gap: 2.0 }) { mut v =>
+        v.row("tete", ui.Box { pad: ui.Insets.xy(10.0, 2.0), gap: 8.0 }) { mut v =>
+            v.row("r", ui.Box { w: .Fixed(34.0) }) { mut v => v.text("t", "RANG", tete) }
+            v.row("n", ui.Box {}) { mut v => v.text("t", "NOM", tete) }
+            v.row("s", ui.Box { w: .Fixed(80.0) }) { mut v => v.text("t", "SCORE", tete) }
+            v.row("d", ui.Box { w: .Fixed(80.0) }) { mut v => v.text("t", "TEMPS", tete) }
+        }
+        for k in 0..HALL_PLACES {
+            let la = k < t.len()
+            let st = if la && moi == k.to_i64() { txt_moi } else if la { txt } else { gris }
+            v.row("l${k}", ui.Box { h: .Fixed(25.0), align: .Center, pad: ui.Insets.xy(10.0, 0.0), gap: 8.0, style: if la && moi == k.to_i64() { surligne } else if k % 2u64 == 0u64 { paire } else { impaire } }) { mut v =>
+                v.row("r", ui.Box { w: .Fixed(34.0) }) { mut v => v.text("t", "${k + 1u64}", st) }
+                v.row("n", ui.Box {}) { mut v => v.text("t", if la { g.hall[t[k]].nom } else { "—" }, st) }
+                v.row("s", ui.Box { w: .Fixed(80.0) }) { mut v => v.text("t", if la { "${g.hall[t[k]].score}" } else { "" }, st) }
+                v.row("d", ui.Box { w: .Fixed(80.0) }) { mut v => v.text("t", if la { temps_lisible(g.hall[t[k]].ms) } else { "" }, st) }
+            }
+        }
+    }
+}
+
+fn nom_court(m: u64) -> str {
+    match m {
+        0u64 => "Pays", 1u64 => "Nom", 2u64 => "Drapeau", 3u64 => "English", _ => "Mélange",
+    }
+}
+
+// Panneau Classement du menu : on y change d'epreuve et de niveau.
+fn classement(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let or = ui.Color.srgb(255u8, 214u8, 90u8, 1.0)
+    let voile = v.style(ui.Style { bg: .Some(ui.Color.srgb(2u8, 4u8, 14u8, 0.62)) })
+    let carte = v.style(ui.Style { bg: .Some(ui.Color.srgb(12u8, 18u8, 46u8, 0.98)), radius: 18.0, border_w: 1.0, border: .Some(ui.Color.srgb(80u8, 106u8, 180u8, 0.9)), pad: ui.Insets.all(24.0) })
+    let titre = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 24.0, face: ui.FACE_BOLD } })
+    let sous = v.style(ui.Style { color: .Some(ui.Color.srgb(160u8, 176u8, 214u8, 1.0)), font: ui.Font { size_pt: 12.5 } })
+    let puce = v.style(ui.Style { bg: .Some(ui.Color.srgb(26u8, 36u8, 78u8, 0.9)), hover_bg: .Some(ui.Color.srgb(44u8, 60u8, 120u8, 1.0)), radius: 8.0, border_w: 1.0, border: .Some(ui.Color.srgb(52u8, 70u8, 130u8, 1.0)) })
+    let puce_on = v.style(ui.Style { bg: .Some(ui.Color.srgb(88u8, 66u8, 14u8, 0.95)), radius: 8.0, border_w: 2.0, border: .Some(or) })
+    let puce_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 13.0, face: ui.FACE_SEMIBOLD } })
+    let fermer = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 170u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(30u8, 200u8, 130u8, 1.0)), radius: 12.0 })
+    let fermer_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_BOLD } })
+    v.col("classement", ui.Box { h: .Fill, justify: .Center, align: .Center, style: voile }) { mut v =>
+        v.on_click(Msg.Classement)
+        v.col("carte", ui.Box { w: .Fixed(BILAN_W), gap: 12.0, style: carte }) { mut v =>
+            v.on_click(Msg.Rien)
+            v.text("t", "Classement", titre)
+            v.text("s", "Les dix meilleures parties de chaque épreuve et de chaque niveau : au score, puis au temps de réponse.", sous)
+            v.row("modes", ui.Box { gap: 6.0 }) { mut v =>
+                for m in 0..MODES { bouton(mut v, "m${m}", nom_court(m), .Fill, 32.0, if g.mode == m { puce_on } else { puce }, puce_t, Msg.Mode { m }) }
+            }
+            v.row("niveaux", ui.Box { gap: 6.0 }) { mut v =>
+                for n in 0..3u64 { bouton(mut v, "n${n}", nom_niveau(n), .Fill, 32.0, if g.niveau == n { puce_on } else { puce }, puce_t, Msg.Niveau { n }) }
+            }
+            lignes_hall(g, mut v, g.mode, g.niveau, -1i64)
+            bouton(mut v, "ok", "Fermer", .Fill, 44.0, fermer, fermer_t, Msg.Classement)
+        }
+    }
+}
+
+fn bilan(g: Jeu, mut v: ui.View<Msg>) {
+    let blanc = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let pale = ui.Color.srgb(170u8, 186u8, 226u8, 1.0)
+    let or = ui.Color.srgb(255u8, 214u8, 90u8, 1.0)
+    let carte = v.style(ui.Style { bg: .Some(ui.Color.srgb(10u8, 16u8, 40u8, 0.94)), radius: 20.0, border_w: 1.0, border: .Some(ui.Color.srgb(70u8, 96u8, 170u8, 0.8)), pad: ui.Insets.all(24.0) })
+    let titre = v.style(ui.Style { color: .Some(pale), font: ui.Font { size_pt: 14.0, face: ui.FACE_SEMIBOLD }, text_align: .Some(.Center) })
+    let score = v.style(ui.Style { color: .Some(or), font: ui.Font { size_pt: 50.0, face: ui.FACE_BOLD }, text_align: .Some(.Center) })
+    let ligne = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 15.0 }, text_align: .Some(.Center) })
+    let note = v.style(ui.Style { color: .Some(pale), font: ui.Font { size_pt: 12.5 }, text_align: .Some(.Center) })
+    let invite = v.style(ui.Style { color: .Some(or), font: ui.Font { size_pt: 16.0, face: ui.FACE_BOLD }, text_align: .Some(.Center) })
+    let champ = v.style(ui.Style { bg: .Some(ui.Color.srgb(24u8, 34u8, 80u8, 1.0)), color: .Some(blanc), radius: 10.0, border_w: 2.0, border: .Some(or), pad: ui.Insets.xy(12.0, 8.0), font: ui.Font { size_pt: 18.0 } })
+    let rejouer = v.style(ui.Style { bg: .Some(ui.Color.srgb(18u8, 170u8, 110u8, 1.0)), hover_bg: .Some(ui.Color.srgb(30u8, 200u8, 130u8, 1.0)), radius: 12.0 })
+    let rejouer_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_BOLD } })
+    let retour = v.style(ui.Style { bg: .Some(ui.Color.srgb(34u8, 46u8, 96u8, 1.0)), hover_bg: .Some(ui.Color.srgb(56u8, 74u8, 140u8, 1.0)), radius: 12.0 })
+    let retour_t = v.style(ui.Style { color: .Some(blanc), font: ui.Font { size_pt: 16.0, face: ui.FACE_REGULAR } })
+    let revoir: str = ""
+    for i in 0..g.rates.len() {
+        if i > 0u64 { revoir.push(", ") }
+        revoir.push(g.m.pays[g.rates[i]].fr)
+    }
+    v.col("bilan", ui.Box { h: .Fill, justify: .Center, align: .Center }) { mut v =>
+        v.col("carte", ui.Box { w: .Fixed(BILAN_W), gap: 8.0, align: .Center, style: carte }) { mut v =>
+            v.text("t", "${nom_mode(g.mode)}  ·  ${nom_niveau(g.niveau)}", titre)
+            v.text("s", "${g.score}", score)
+            v.text("b", "${g.bonnes} ${if g.bonnes > 1u64 { "bonnes réponses" } else { "bonne réponse" }} sur ${g.questions.len()}  ·  temps de réponse : ${temps_lisible(duree_ms(g))}  ·  série : ${g.serie_max}", ligne)
+            v.text("m", mention(g.bonnes, g.questions.len()), ligne)
+            if g.rates.len() > 0u64 { v.text_box("rv", "À revoir : ${revoir}", .Fill, .Hug, note) }
+            if g.saisie {
+                vide(mut v, "e0")
+                v.text("inv", "Tu entres au classement ! Ton nom :", invite)
+                v.field("nom", "Ton nom", g.nom, ui.FieldSpec { h: .Fixed(44.0), style: champ }, |move t| Msg.Nom { texte: t })
+                v.text("aide", "Entrée pour enregistrer  ·  Échap ou nom vide : rien n'est enregistré", note)
+                v.row("btn", ui.Box { gap: 12.0 }) { mut v =>
+                    bouton(mut v, "ok", "Enregistrer  ⏎", .Fill, 48.0, rejouer, rejouer_t, Msg.Signer)
+                    bouton(mut v, "non", "Passer", .Fill, 48.0, retour, retour_t, Msg.Passer)
+                }
+            } else {
+                if g.place >= 0i64 { v.text("pl", "★ Te voilà n° ${g.place + 1i64} du classement !", invite) }
+                lignes_hall(g, mut v, g.mode, g.niveau, g.place)
+                v.row("btn", ui.Box { gap: 12.0 }) { mut v =>
+                    bouton(mut v, "re", "Rejouer  ⏎", .Fill, 48.0, rejouer, rejouer_t, Msg.Jouer)
+                    bouton(mut v, "me", "Menu", .Fill, 48.0, retour, retour_t, Msg.Menu)
+                }
+            }
+        }
+    }
+}
+
+fn draw(g: Jeu, mut v: ui.View<Msg>) {
+    let nuit = v.style(ui.Style { bg: .Some(ui.Color.srgb(4u8, 6u8, 20u8, 1.0)) })
+    let alerte = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 120u8, 120u8, 1.0)), font: ui.Font { size_pt: 18.0 } })
+    v.stack("root", ui.Box { h: .Fill, style: nuit }) { mut v =>
+        v.tris(g.out.view_of())
+        if !g.ok {
+            v.text("err", "assets/monde.bin introuvable : lance le jeu depuis le dossier du projet.", alerte)
+        } else if g.ecran == E_MENU {
+            menu(g, mut v)
+        } else if g.ecran == E_BILAN {
+            bilan(g, mut v)
+        } else {
+            v.col("jeu", ui.Box { h: .Fill, justify: .SpaceBetween, align: .Center }) { mut v =>
+                v.col("haut", ui.Box {}) { mut v =>
+                    barre(g, mut v)
+                    if g.phase != P_VERDICT { bandeau(g, mut v) }
+                }
+                v.col("bas", ui.Box { w: .Hug, pad: ui.Insets.xy(0.0, 22.0) }) { mut v =>
+                    if g.phase == P_VERDICT { verdict_bas(g, mut v) } else if g.genre == M_PAYS && g.phase == P_REPONSE { propositions_bas(g, mut v) }
+                }
+            }
+        }
+        if g.classement { classement(g, mut v) }
+        if g.params { parametres(g, mut v) }
+    }
+    v.on_input { move e =>
+        if !g.lance {
+            ui.Reply<Msg>.Send(Msg.Start)
+        } else {
+            let hud = dans_hud(g, e.x, e.y, e.rect.w, e.rect.h)
+            match e.kind {
+                ui.InputKind.Up { button } => ui.Reply<Msg>.Send(Msg.Relache { x: e.x, y: e.y }),
+                ui.InputKind.Cancel => ui.Reply<Msg>.Send(Msg.Lache),
+                ui.InputKind.Leave => ui.Reply<Msg>.Send(Msg.Lache),
+                ui.InputKind.Move => ui.Reply<Msg>.Send(Msg.Souris { x: e.x, y: e.y, w: e.rect.w, h: e.rect.h }),
+                ui.InputKind.Down { button, clicks } => if hud || button != ui.Button.Left { ui.Reply<Msg>.Pass } else { ui.Reply<Msg>.Send(Msg.Appui { x: e.x, y: e.y }) },
+                ui.InputKind.Wheel { dx, dy, precise } => if hud { ui.Reply<Msg>.Pass } else { ui.Reply<Msg>.Send(Msg.Molette { d: dy, precis: precise }) },
+                _ => ui.Reply<Msg>.Pass,
+            }
+        }
+    }
+    let none = ui.Mods {}
+    // Pendant la saisie du nom, chiffres et espace vont au champ de texte.
+    if !g.saisie {
+        v.key(ui.KeyIn.Char { ch: 49u32 }, none, Msg.Choix { k: 0u64 })
+        v.key(ui.KeyIn.Char { ch: 50u32 }, none, Msg.Choix { k: 1u64 })
+        v.key(ui.KeyIn.Char { ch: 51u32 }, none, Msg.Choix { k: 2u64 })
+        v.key(ui.KeyIn.Char { ch: 52u32 }, none, Msg.Choix { k: 3u64 })
+        v.key(ui.KeyIn.Space, none, Msg.Suivant)
+    }
+    v.key(ui.KeyIn.Enter, none, Msg.Suivant)
+    v.key(ui.KeyIn.Escape, none, Msg.Menu)
+}

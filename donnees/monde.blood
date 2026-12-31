@@ -1,0 +1,125 @@
+// monde.blood - lecture de assets/monde.bin et assets/drapeaux.bin (ecrits par tools/build_monde.mjs).
+namespace quizz
+
+pub fn u16_at(b: [u8], at: u64) -> u64 { b[at].to_u64() + b[at + 1u64].to_u64() * 256u64 }
+pub fn u32_at(b: [u8], at: u64) -> u64 { u16_at(b, at) + u16_at(b, at + 2u64) * 65536u64 }
+pub fn f32_at(b: [u8], at: u64) -> f32 { std.f32.from_bits(u32_at(b, at).to_u32()) }
+
+fn i16_at(b: [u8], at: u64) -> f32 {
+    let v = u16_at(b, at).to_i64()
+    let s = if v >= 32768i64 { v - 65536i64 } else { v }
+    s.to_f32() / 32767.0
+}
+
+fn vec_at(b: [u8], at: u64) -> V3 { unit(V3 { x: i16_at(b, at), y: i16_at(b, at + 2u64), z: i16_at(b, at + 4u64) }) }
+
+fn str_at(b: [u8], at: u64, n: u64) -> str {
+    let v: Vec<u8> = Vec.with_capacity<u8>(n)
+    for i in 0..n { v.push(b[at + i]) }
+    std.text.from_utf8(v) ?? "?"
+}
+
+pub fn dot(a: V3, b: V3) -> f32 { a.x * b.x + a.y * b.y + a.z * b.z }
+pub fn unit(a: V3) -> V3 {
+    let l = std.f32.sqrt(dot(a, a))
+    if l < 0.000001 { return V3 { x: 1.0, y: 0.0, z: 0.0 } }
+    V3 { x: a.x / l, y: a.y / l, z: a.z / l }
+}
+pub fn angle(a: V3, b: V3) -> f32 { std.f32.acos(std.f32.clamp(dot(a, b), -1.0, 1.0)) }
+
+// Longitude et latitude (degres) vers un point de la sphere unite : y vers le nord, l'est vers -z.
+pub fn lonlat(lon: f32, lat: f32) -> V3 {
+    let (sl, cl) = std.f32.sin_cos(lat * 0.01745329)
+    let (so, co) = std.f32.sin_cos(lon * 0.01745329)
+    V3 { x: cl * co, y: sl, z: -cl * so }
+}
+pub fn lon_de(p: V3) -> f32 { std.f32.atan2(-p.z, p.x) * 57.29578 }
+pub fn lat_de(p: V3) -> f32 { std.f32.asin(std.f32.clamp(p.y, -1.0, 1.0)) * 57.29578 }
+
+pub fn charger_monde(b: [u8], f: [u8]) -> Monde {
+    let m = Monde {}
+    if b.len() < 6u64 || u32_at(b, 0u64) != 0x31475a51u64 { return m }
+    // drapeaux : code du pays -> rang
+    let codes: Vec<str> = []
+    if f.len() >= 8u64 && u32_at(f, 0u64) == 0x3144515au64 {
+        let n = u16_at(f, 4u64)
+        m.dw = f[6u64].to_u64()
+        m.dh = f[7u64].to_u64()
+        let pas = 2u64 + m.dw * m.dh * 3u64
+        if f.len() >= 8u64 + n * pas {
+            for i in 0..n {
+                let at = 8u64 + i * pas
+                codes.push(str_at(f, at, 2u64))
+                for k in 0..(m.dw * m.dh * 3u64) { m.drapeaux.push(f[at + 2u64 + k]) }
+            }
+        }
+    }
+    let n = u16_at(b, 4u64)
+    let at = 6u64
+    for i in 0..n {
+        let a2 = if b[at] == 0u8 { "" } else { str_at(b, at, 2u64) }
+        let drapeaux = b[at + 2u64]
+        let teinte = b[at + 3u64].to_u64()
+        at = at + 4u64
+        let nfr = b[at].to_u64()
+        let fr = str_at(b, at + 1u64, nfr)
+        at = at + 1u64 + nfr
+        let nen = b[at].to_u64()
+        let en = str_at(b, at + 1u64, nen)
+        at = at + 1u64 + nen
+        let centre = lonlat(f32_at(b, at), f32_at(b, at + 4u64))
+        let rayon = f32_at(b, at + 8u64)
+        let rayon_p = f32_at(b, at + 12u64)
+        let km2 = f32_at(b, at + 16u64)
+        let cosa = f32_at(b, at + 20u64)
+        at = at + 24u64
+        let ns = b[at].to_u64()
+        at = at + 1u64
+        let spots: Vec<V3> = []
+        for s in 0..ns {
+            spots.push(vec_at(b, at))
+            at = at + 6u64
+        }
+        let nv = u32_at(b, at)
+        at = at + 4u64
+        let v0 = m.verts.len()
+        for k in 0..nv {
+            m.verts.push(vec_at(b, at))
+            at = at + 6u64
+        }
+        let nt = u32_at(b, at)
+        at = at + 4u64
+        let t0 = m.tris.len() / 3u64
+        for k in 0..(nt * 3u64) {
+            m.tris.push((u32_at(b, at) + v0).to_u32())
+            at = at + 4u64
+        }
+        let d: i64 = -1i64
+        for k in 0..codes.len() {
+            if a2 != "" && codes[k] == a2 { d = k.to_i64() }
+        }
+        m.pays.push(Pays {
+            a2, fr, en, jouable: (drapeaux & 1u8) != 0u8, facile: (drapeaux & 2u8) != 0u8, teinte, centre, rayon, rayon_p, km2,
+            angle: std.f32.acos(std.f32.clamp(cosa, -1.0, 1.0)), spots, v0, nv, t0, nt, drapeau: d,
+        })
+    }
+    let nl = u32_at(b, at)
+    at = at + 4u64
+    for i in 0..nl {
+        let np = u32_at(b, at)
+        at = at + 4u64
+        let p0 = m.pts.len()
+        let sum = V3 { x: 0.0, y: 0.0, z: 0.0 }
+        for k in 0..np {
+            let p = vec_at(b, at)
+            sum = V3 { x: sum.x + p.x, y: sum.y + p.y, z: sum.z + p.z }
+            m.pts.push(p)
+            at = at + 6u64
+        }
+        let c = unit(sum)
+        let far: f32 = 0.0
+        for k in 0..np { far = std.f32.max(far, angle(c, m.pts[p0 + k])) }
+        m.lignes.push(Ligne { p0, n: np, centre: c, angle: far + 0.002 })
+    }
+    m
+}

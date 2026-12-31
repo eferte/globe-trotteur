@@ -1,0 +1,171 @@
+// jeu.blood - etat partage : monde charge, camera, partie en cours.
+namespace quizz
+
+pub const E_MENU: u64 = 0u64
+pub const E_JEU: u64 = 1u64
+pub const E_BILAN: u64 = 2u64
+
+// Modes de jeu.
+pub const M_PAYS: u64 = 0u64      // le globe s'arrete sur un pays : choisir son nom
+pub const M_NOM: u64 = 1u64       // nom francais donne : cliquer le pays
+pub const M_DRAPEAU: u64 = 2u64   // drapeau donne : cliquer le pays
+pub const M_ANGLAIS: u64 = 3u64   // nom anglais donne : cliquer le pays
+pub const M_MELANGE: u64 = 4u64   // un des quatre au hasard a chaque question
+pub const MODES: u64 = 5u64
+
+pub const N_FACILE: u64 = 0u64
+pub const N_NORMAL: u64 = 1u64
+pub const N_EXPERT: u64 = 2u64
+
+// Phases d'une question.
+pub const P_VOL: u64 = 0u64       // le globe tourne vers le pays
+pub const P_REPONSE: u64 = 1u64   // on attend la reponse
+pub const P_VERDICT: u64 = 2u64   // reponse donnee : nom, drapeau, bouton Suivant
+
+// Marques posees sur les pays.
+pub const K_RIEN: u8 = 0u8
+pub const K_CIBLE: u8 = 1u8
+pub const K_BON: u8 = 2u8
+pub const K_FAUX: u8 = 3u8
+
+@derive(Copy) pub struct V3 { x: f32, y: f32, z: f32 }
+
+pub struct Pays {
+    a2: str
+    fr: str
+    en: str
+    jouable: bool
+    facile: bool
+    teinte: u64
+    centre: V3
+    rayon: f32      // rayon angulaire equivalent du pays entier (rad)
+    rayon_p: f32    // idem pour son plus grand morceau
+    km2: f32
+    angle: f32      // angle de la calotte englobante autour de `centre` (rad)
+    spots: Vec<V3>  // centres des plus grands morceaux
+    v0: u64
+    nv: u64
+    t0: u64
+    nt: u64
+    drapeau: i64    // rang dans drapeaux.bin, -1 sinon
+}
+
+// Une ligne du classement : une partie terminee et signee.
+pub struct Entree { mode: u64, niveau: u64, score: u64, ms: u64, nom: str }
+
+@derive(Copy) pub struct Ligne { p0: u64, n: u64, centre: V3, angle: f32 }
+
+pub struct Monde {
+    pays: Vec<Pays> = []
+    verts: Vec<V3> = []
+    tris: Vec<u32> = []
+    pts: Vec<V3> = []
+    lignes: Vec<Ligne> = []
+    drapeaux: Vec<u8> = []
+    dw: u64 = 0u64
+    dh: u64 = 0u64
+}
+
+pub struct Jeu {
+    rng: std.rand.Rng
+    m: Monde
+    ok: bool = false
+    // fenetre et camera
+    w: f32 = 1280.0
+    h: f32 = 820.0
+    lon: f32 = 10.0
+    lat: f32 = 25.0
+    dist: f32 = 3.2
+    // vol de camera
+    vol: bool = false
+    vt: f32 = 0.0
+    vdur: f32 = 1.0
+    lon0: f32 = 0.0
+    lat0: f32 = 0.0
+    dist0: f32 = 3.0
+    lon1: f32 = 0.0
+    lat1: f32 = 0.0
+    dist1: f32 = 3.0
+    // souris
+    appui: bool = false
+    bouge: bool = false
+    acc: f32 = 0.0
+    mx: f32 = 0.0
+    my: f32 = 0.0
+    vlon: f32 = 0.0
+    vlat: f32 = 0.0
+    survol: i64 = -1i64
+    // horloge
+    lance: bool = false
+    dernier: u64 = 0u64
+    temps: f32 = 0.0
+    // partie
+    ecran: u64 = 0u64
+    mode: u64 = 0u64
+    niveau: u64 = 0u64
+    questions: Vec<u64> = []
+    qi: u64 = 0u64
+    genre: u64 = 0u64
+    phase: u64 = 0u64
+    choix: Vec<u64> = []
+    clic: i64 = -1i64
+    juste: bool = false
+    gain: u64 = 0u64
+    t0: f32 = 0.0
+    score: u64 = 0u64
+    serie: u64 = 0u64
+    serie_max: u64 = 0u64
+    bonnes: u64 = 0u64
+    rates: Vec<u64> = []
+    duree: f32 = 0.0            // secondes de reflexion cumulees sur la partie
+    // classement (Hall of Fame)
+    hall: Vec<Entree> = []
+    saisie: bool = false        // le bilan attend le nom du joueur
+    nom: str = ""
+    place: i64 = -1i64          // rang obtenu dans le tableau (0 = premier), -1 si non classe
+    viser_nom: bool = false     // donner le clavier au champ du nom
+    classement: bool = false    // panneau Classement ouvert depuis le menu
+    sauver: bool = false
+    // son et reglages
+    racine: str = ""
+    sons: Vec<u64> = []
+    son_pret: bool = false
+    vol_sons: u64 = 7u64        // 0 (coupe) a 10
+    vol_musique: u64 = 5u64     // 0 (coupe) a 10
+    son_globe: u64 = 0u64       // son de la rotation : 0 roue, 1 harpe, 2 synthe, 3 souffle
+    vol_pose: u64 = 9999u64     // dernier reglage envoye au lecteur
+    params: bool = false
+    sauver_reglages: bool = false
+    roue: Vec<ui.engine.TriInst> = []
+    // rendu
+    marques: Vec<u8> = []
+    voile: bool = false
+    anneau: i64 = -1i64
+    sx: Vec<f32> = []
+    sy: Vec<f32> = []
+    sz: Vec<f32> = []
+    sl: Vec<f32> = []
+    out: Vec<ui.engine.TriInst> = []
+    drap: Vec<ui.engine.TriInst> = []
+    ms: f32 = 0.0
+    empreinte: f32 = -1.0       // resume de ce que montre la derniere image du globe
+}
+
+// Bruitages (assets/sons/<nom>.wav).
+pub const S_BON: u64 = 0u64
+pub const S_FAUX: u64 = 1u64
+pub const S_CLIC: u64 = 2u64
+pub const S_DEPART: u64 = 3u64
+pub const S_FIN: u64 = 4u64
+pub const S_RECORD: u64 = 5u64
+pub const S_VOL: u64 = 6u64
+pub const SONS: u64 = 7u64
+pub const VOL_MAX: u64 = 10u64
+pub const SONS_GLOBE: u64 = 4u64
+pub const ROUE: f32 = 22.0
+
+pub const DRAP_W: f32 = 150.0
+pub const DRAP_H: f32 = 100.0
+pub const QUESTIONS: u64 = 10u64
+pub const HALL_PLACES: u64 = 10u64   // lignes gardees par tableau (un tableau par epreuve et par niveau)
+pub const NOM_MAX: u64 = 18u64       // octets

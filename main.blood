@@ -1,0 +1,76 @@
+// main.blood - point d'entree : chargement des assets et lancement de la fenetre.
+namespace quizz
+
+fn lire(nom: str) -> Vec<u8> needs { std.sys.Fs } {
+    try { std.sys.Fs.read(nom)? } catch { std.sys.IoError => [] }
+}
+
+pub fn charger() -> Jeu needs { std.sys.Fs } {
+    let racine = if lire("assets/monde.bin").len() > 0u64 { "" } else { "../" }
+    let m = charger_monde(lire("${racine}assets/monde.bin").view_of(), lire("${racine}assets/drapeaux.bin").view_of())
+    let g = Jeu { rng: std.rand.seeded(std.perf.now_ns()), m: move m }
+    g.racine = racine
+    g.roue = roue(ROUE)
+    reglages_lus(mut g, lire("reglages.dat").view_of())
+    g.ok = g.m.pays.len() > 0u64
+    g.marques = Vec.filled(g.m.pays.len(), K_RIEN)
+    g.hall = hall_lu(std.text.from_utf8(lire("classement.dat")) ?? "")
+    g
+}
+
+// Mise en scene pour les captures hors ecran : `--essai <mode>` ouvre une question de ce mode,
+// `--verdict` y repond (juste), `--rate` y repond a cote, `--bilan` va au bilan, `--banc` chronometre le rendu.
+fn essai(mut g: Jeu) needs { std.sys.Env, std.sys.Stdio } {
+    let a = std.os.args()
+    for i in 0..a.len() {
+        if a[i] == "--params" { g.params = true }
+        if a[i] == "--classement" { g.classement = true }
+        if a[i] == "--signe" && g.ecran == E_BILAN { inscrire(mut g, "Emmanuel") }
+        if a[i] == "--essai" && i + 1u64 < a.len() && g.ok {
+            g.mode = std.num.parse_u64(a[i + 1u64]) ?? 0u64
+            g.niveau = N_NORMAL
+            nouvelle_partie(mut g)
+            finir_vol(mut g)
+        }
+        if a[i] == "--banc" {
+            let t = std.perf.now_ns()
+            let lon = g.lon
+            for k in 0..60u64 {
+                g.lon = g.lon + 3.0
+                render(mut g)
+            }
+            g.lon = lon
+            std.sys.Stdio.eprintln("banc : ${(std.perf.now_ns() - t) / 60000u64} us par image, ${g.out.len()} triangles")
+        }
+        if (a[i] == "--verdict" || a[i] == "--rate" || a[i] == "--bilan") && g.ecran == E_JEU {
+            g.phase = P_REPONSE
+            let cible = g.questions[g.qi]
+            let autre = g.questions[g.qi + 1u64]
+            if g.genre == M_PAYS {
+                for k in 0..g.choix.len() {
+                    if (g.choix[k] == cible) == (a[i] != "--rate") { g.clic = k.to_i64() }
+                }
+                repondre_choix(mut g, g.clic.to_u64())
+            } else if a[i] == "--rate" {
+                repondre_clic(mut g, g.m.pays[autre].centre, autre.to_i64())
+            } else {
+                repondre_clic(mut g, g.m.pays[cible].centre, cible.to_i64())
+            }
+            finir_vol(mut g)
+            if a[i] == "--bilan" {
+                g.qi = g.questions.len() - 1u64
+                suivante(mut g)
+                finir_vol(mut g)
+            }
+        }
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, ui.WindowHost, Mci } {
+        let g = charger()
+        essai(mut g)
+        render(mut g)
+        ui.app.run("Quiz du globe", 1280.0, 820.0, move g, draw, sur)
+    }
+}

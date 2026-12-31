@@ -1,0 +1,280 @@
+// globe.blood - dessin du globe : etoiles, halo, ocean, pays, frontieres, anneau (render).
+namespace quizz
+
+fn teinte(k: u64) -> ui.Color {
+    match k {
+        0u64 => ui.Color.srgb(255u8, 209u8, 102u8, 1.0),
+        1u64 => ui.Color.srgb(6u8, 214u8, 160u8, 1.0),
+        2u64 => ui.Color.srgb(239u8, 108u8, 140u8, 1.0),
+        3u64 => ui.Color.srgb(247u8, 148u8, 96u8, 1.0),
+        4u64 => ui.Color.srgb(167u8, 139u8, 250u8, 1.0),
+        _ => ui.Color.srgb(170u8, 222u8, 120u8, 1.0),
+    }
+}
+
+fn couleur_marque(k: u8) -> ui.Color {
+    if k == K_CIBLE { return ui.Color.srgb(255u8, 226u8, 60u8, 1.0) }
+    if k == K_BON { return ui.Color.srgb(60u8, 230u8, 120u8, 1.0) }
+    ui.Color.srgb(255u8, 70u8, 80u8, 1.0)
+}
+
+fn hasard(i: u64) -> f32 { (std.rand.splitmix_mix(i * 7919u64 + 13u64) % 100000u64).to_f32() / 100000.0 }
+
+fn etoiles(mut g: Jeu, u: Vue) {
+    let s = std.f32.max(g.w, g.h) * 0.75
+    for i in 0..420u64 {
+        let p = lonlat(hasard(i * 3u64) * 360.0 - 180.0, std.f32.asin(hasard(i * 3u64 + 1u64) * 2.0 - 1.0) * 57.29578)
+        let z = dot(p, u.c)
+        if z > 0.05 {
+            let x = g.w * 0.5 + dot(p, u.e) * s
+            let y = g.h * 0.5 - dot(p, u.n) * s
+            let k = hasard(i * 3u64 + 2u64)
+            let r = 0.5 + 1.3 * k * k
+            let a = 0.25 + 0.6 * k
+            quad(mut g.out, x - r, y, x, y - r, x + r, y, x, y + r, rgba(0.85, 0.9, 1.0, a))
+        }
+    }
+}
+
+fn disque(mut g: Jeu, u: Vue) {
+    let n = 96u64
+    let sombre: f32 = if g.voile { 0.5 } else { 1.0 }
+    let bord = terne(ui.Color.srgb(10u8, 32u8, 92u8, 1.0), sombre)
+    let coeur = terne(ui.Color.srgb(46u8, 124u8, 214u8, 1.0), sombre)
+    let lueur = ui.Color.srgb(90u8, 170u8, 255u8, 0.42)
+    let rien = ui.Color.srgb(90u8, 170u8, 255u8, 0.0)
+    let hx = u.cx - u.r * 0.32
+    let hy = u.cy - u.r * 0.36
+    let px = u.cx + u.r
+    let py = u.cy
+    for i in 1..(n + 1u64) {
+        let (sn, cs) = std.f32.sin_cos(i.to_f32() / n.to_f32() * 6.2831853)
+        let qx = u.cx + cs * u.r
+        let qy = u.cy + sn * u.r
+        let ox = u.cx + (px - u.cx) * 1.16
+        let oy = u.cy + (py - u.cy) * 1.16
+        let rx = u.cx + (qx - u.cx) * 1.16
+        let ry = u.cy + (qy - u.cy) * 1.16
+        g.out.push(ui.engine.tri_inst(px, py, ox, oy, rx, ry, lueur, rien, rien, 1.0, ui.engine.NO_CLIP, FL))
+        g.out.push(ui.engine.tri_inst(px, py, rx, ry, qx, qy, lueur, rien, lueur, 1.0, ui.engine.NO_CLIP, FL))
+        g.out.push(ui.engine.tri_inst(hx, hy, px, py, qx, qy, coeur, bord, bord, 1.0, ui.engine.NO_CLIP, FL))
+        px = qx
+        py = qy
+    }
+}
+
+// Trace sur la sphere une suite de points, en ne gardant que la partie visible.
+fn fil(mut g: Jeu, u: Vue, p: V3, premier: bool, lx: f32, ly: f32, lv: bool, wd: f32, c: ui.Color) -> (f32, f32, bool) {
+    let z = dot(p, u.c)
+    let k = u.f / (u.d - z)
+    let x = u.cx + dot(p, u.e) * k
+    let y = u.cy - dot(p, u.n) * k
+    let v = z > u.lim
+    if !premier && v && lv { trait(mut g.out, lx, ly, x, y, wd, c) }
+    (x, y, v)
+}
+
+fn graticule(mut g: Jeu, u: Vue) {
+    let c = rgba(1.0, 1.0, 1.0, if g.voile { 0.04 } else { 0.09 })
+    for m in 0..18u64 {
+        let lon = m.to_f32() * 20.0 - 180.0
+        let (lx, ly, lv) = (0.0f32, 0.0f32, false)
+        for k in 0..37u64 {
+            let (x, y, v) = fil(mut g, u, lonlat(lon, k.to_f32() * 5.0 - 90.0), k == 0u64, lx, ly, lv, 1.0, c)
+            lx = x
+            ly = y
+            lv = v
+        }
+    }
+    for m in 1..9u64 {
+        let lat = m.to_f32() * 20.0 - 90.0
+        let (lx, ly, lv) = (0.0f32, 0.0f32, false)
+        for k in 0..73u64 {
+            let (x, y, v) = fil(mut g, u, lonlat(k.to_f32() * 5.0 - 180.0, lat), k == 0u64, lx, ly, lv, 1.0, c)
+            lx = x
+            ly = y
+            lv = v
+        }
+    }
+}
+
+fn terres(mut g: Jeu, u: Vue) {
+    let horizon = std.f32.acos(u.lim)
+    for i in 0..g.m.pays.len() {
+        if angle(g.m.pays[i].centre, u.c) <= horizon + g.m.pays[i].angle {
+            let v0 = g.m.pays[i].v0
+            let v1 = v0 + g.m.pays[i].nv
+            for k in v0..v1 {
+                let p = g.m.verts[k]
+                let x = dot(p, u.e)
+                let y = dot(p, u.n)
+                let z = dot(p, u.c)
+                let q = u.f / (u.d - z)
+                g.sx[k] = u.cx + x * q
+                g.sy[k] = u.cy - y * q
+                g.sz[k] = z
+                g.sl[k] = 0.6 + 0.42 * std.f32.max(0.0, -0.45 * x + 0.52 * y + 0.72 * z)
+            }
+            let mk = g.marques[i]
+            let c = if mk != K_RIEN { couleur_marque(mk) } else if g.voile { terne(teinte(g.m.pays[i].teinte), 0.3) } else { teinte(g.m.pays[i].teinte) }
+            let c = if g.survol == i.to_i64() && mk == K_RIEN { rgba(c.r * 0.6 + 0.4, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4, 1.0) } else { c }
+            let t0 = g.m.pays[i].t0 * 3u64
+            let t1 = t0 + g.m.pays[i].nt * 3u64
+            let t = t0
+            while t < t1 {
+                let a = g.m.tris[t].to_u64()
+                let b = g.m.tris[t + 1u64].to_u64()
+                let d = g.m.tris[t + 2u64].to_u64()
+                if g.sz[a] > u.lim || g.sz[b] > u.lim || g.sz[d] > u.lim {
+                    g.out.push(ui.engine.tri_inst(g.sx[a], g.sy[a], g.sx[b], g.sy[b], g.sx[d], g.sy[d], terne(c, g.sl[a]), terne(c, g.sl[b]), terne(c, g.sl[d]), 1.0, ui.engine.NO_CLIP, FL))
+                }
+                t = t + 3u64
+            }
+        }
+    }
+}
+
+fn frontieres(mut g: Jeu, u: Vue) {
+    let horizon = std.f32.acos(u.lim)
+    let wd = std.f32.clamp(0.7 + u.r / 900.0, 0.9, 2.2)
+    let c = if g.voile { rgba(0.02, 0.04, 0.12, 0.7) } else { rgba(0.02, 0.05, 0.16, 0.75) }
+    let pas = wd * wd * 1.6
+    for i in 0..g.m.lignes.len() {
+        let l = g.m.lignes[i]
+        if angle(l.centre, u.c) <= horizon + l.angle {
+            let lx: f32 = 0.0
+            let ly: f32 = 0.0
+            let lv = false
+            for k in 0..l.n {
+                let p = g.m.pts[l.p0 + k]
+                let z = dot(p, u.c)
+                let q = u.f / (u.d - z)
+                let x = u.cx + dot(p, u.e) * q
+                let y = u.cy - dot(p, u.n) * q
+                let v = z > u.lim
+                if !v || !lv {
+                    lx = x
+                    ly = y
+                    lv = v
+                } else if (x - lx) * (x - lx) + (y - ly) * (y - ly) >= pas || k + 1u64 == l.n {
+                    trait(mut g.out, lx, ly, x, y, wd, c)
+                    lx = x
+                    ly = y
+                }
+            }
+        }
+    }
+}
+
+// Anneau qui bat autour d'un pays trop petit pour se voir de loin.
+fn anneau(mut g: Jeu, u: Vue) {
+    if g.anneau < 0i64 { return }
+    let i = g.anneau.to_u64()
+    let p = g.m.pays[i].centre
+    if g.m.pays[i].rayon * u.r > 26.0 { return }
+    let rho = std.f32.max(g.m.pays[i].rayon * 1.8, 16.0 / u.r) * (1.0 + 0.22 * std.f32.sin(g.temps * 5.0))
+    let a = unit(cross(p, if std.f32.abs(p.y) > 0.9 { V3 { x: 1.0, y: 0.0, z: 0.0 } } else { V3 { x: 0.0, y: 1.0, z: 0.0 } }))
+    let b = cross(p, a)
+    let (sr, cr) = std.f32.sin_cos(rho)
+    let c = couleur_marque(if g.marques[i] == K_RIEN { K_CIBLE } else { g.marques[i] })
+    let (lx, ly, lv) = (0.0f32, 0.0f32, false)
+    for k in 0..49u64 {
+        let (sn, cs) = std.f32.sin_cos(k.to_f32() / 48.0 * 6.2831853)
+        let q = V3 { x: p.x * cr + (a.x * cs + b.x * sn) * sr, y: p.y * cr + (a.y * cs + b.y * sn) * sr, z: p.z * cr + (a.z * cs + b.z * sn) * sr }
+        let (x, y, v) = fil(mut g, u, q, k == 0u64, lx, ly, lv, 3.0, c)
+        lx = x
+        ly = y
+        lv = v
+    }
+}
+
+pub fn render(mut g: Jeu) {
+    let t = std.perf.now_ns()
+    let n = g.m.verts.len()
+    if g.sx.len() != n {
+        g.sx = Vec.filled(n, 0.0)
+        g.sy = Vec.filled(n, 0.0)
+        g.sz = Vec.filled(n, 0.0)
+        g.sl = Vec.filled(n, 0.0)
+    }
+    g.out.clear()
+    let u = vue(g)
+    etoiles(mut g, u)
+    disque(mut g, u)
+    graticule(mut g, u)
+    terres(mut g, u)
+    frontieres(mut g, u)
+    anneau(mut g, u)
+    g.ms = g.ms * 0.9 + 0.1 * (std.perf.now_ns() - t).to_f32() / 1000000.0
+}
+
+// Pays qui contient le point `p` de la sphere, -1 en mer.
+pub fn pays_sous(g: Jeu, p: V3) -> i64 {
+    for i in 0..g.m.pays.len() {
+        if angle(g.m.pays[i].centre, p) <= g.m.pays[i].angle {
+            let t0 = g.m.pays[i].t0 * 3u64
+            let t1 = t0 + g.m.pays[i].nt * 3u64
+            let t = t0
+            while t < t1 {
+                let a = g.m.verts[g.m.tris[t].to_u64()]
+                let b = g.m.verts[g.m.tris[t + 1u64].to_u64()]
+                let c = g.m.verts[g.m.tris[t + 2u64].to_u64()]
+                if dot(p, a) > 0.0 && dot(p, cross(a, b)) >= 0.0 && dot(p, cross(b, c)) >= 0.0 && dot(p, cross(c, a)) >= 0.0 { return i.to_i64() }
+                t = t + 3u64
+            }
+        }
+    }
+    -1i64
+}
+
+// Drapeau d'un pays en triangles, dans un cadre DRAP_W x DRAP_H dont le coin haut gauche est (0, 0).
+pub fn drapeau(g: Jeu, i: u64) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let d = g.m.pays[i].drapeau
+    if d < 0i64 || g.m.dw < 2u64 { return out }
+    let w = g.m.dw
+    let h = g.m.dh
+    let base = d.to_u64() * w * h * 3u64
+    let cols: Vec<ui.Color> = Vec.with_capacity<ui.Color>(w * h)
+    for k in 0..(w * h) {
+        let at = base + k * 3u64
+        cols.push(ui.Color.srgb(g.m.drapeaux[at], g.m.drapeaux[at + 1u64], g.m.drapeaux[at + 2u64], 1.0))
+    }
+    let kx = DRAP_W / (w - 1u64).to_f32()
+    let ky = DRAP_H / (h - 1u64).to_f32()
+    for y in 0..(h - 1u64) {
+        for x in 0..(w - 1u64) {
+            let x0 = x.to_f32() * kx
+            let y0 = y.to_f32() * ky
+            let a = cols[y * w + x]
+            let b = cols[y * w + x + 1u64]
+            let c = cols[(y + 1u64) * w + x + 1u64]
+            let e = cols[(y + 1u64) * w + x]
+            out.push(ui.engine.tri_inst(x0, y0, x0 + kx, y0, x0 + kx, y0 + ky, a, b, c, 1.0, ui.engine.NO_CLIP, FL))
+            out.push(ui.engine.tri_inst(x0, y0, x0 + kx, y0 + ky, x0, y0 + ky, a, c, e, 1.0, ui.engine.NO_CLIP, FL))
+        }
+    }
+    out
+}
+
+// Roue dentee (bouton Parametres) en triangles, dans un carre de cote `s`.
+pub fn roue(s: f32) -> Vec<ui.engine.TriInst> {
+    let out: Vec<ui.engine.TriInst> = []
+    let c = ui.Color.srgb(244u8, 246u8, 255u8, 1.0)
+    let m = s * 0.5
+    let (r0, r1, r2) = (s * 0.17, s * 0.36, s * 0.5)
+    for k in 0..24u64 {
+        let (sa, ca) = std.f32.sin_cos(k.to_f32() / 24.0 * 6.2831853)
+        let (sb, cb) = std.f32.sin_cos((k + 1u64).to_f32() / 24.0 * 6.2831853)
+        quad(mut out, m + ca * r0, m + sa * r0, m + ca * r1, m + sa * r1, m + cb * r1, m + sb * r1, m + cb * r0, m + sb * r0, c)
+    }
+    for k in 0..8u64 {
+        let a = k.to_f32() / 8.0 * 6.2831853
+        let (s1, c1) = std.f32.sin_cos(a - 0.24)
+        let (s2, c2) = std.f32.sin_cos(a - 0.15)
+        let (s3, c3) = std.f32.sin_cos(a + 0.15)
+        let (s4, c4) = std.f32.sin_cos(a + 0.24)
+        quad(mut out, m + c1 * r1 * 0.96, m + s1 * r1 * 0.96, m + c2 * r2, m + s2 * r2, m + c3 * r2, m + s3 * r2, m + c4 * r1 * 0.96, m + s4 * r1 * 0.96, c)
+    }
+    out
+}

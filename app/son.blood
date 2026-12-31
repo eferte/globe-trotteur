@@ -1,0 +1,60 @@
+// son.blood - bruitages et musique. Le jeu pilote le son par des commandes texte MCI :
+// `mciSendStringA` vient de winmm sous Windows, de `mac/son_mac.m` (AVFoundation) sur Mac.
+namespace quizz
+
+extern service Mci {
+    fn send(@ptr cmd: [u8], @ptr ret: Option<[u8]>, n: u32, h: u64) -> u32 = "mciSendStringA"
+}
+
+pub fn mci(cmd: str) -> u32 needs { Mci } {
+    let b: Vec<u8> = []
+    let src: [u8] = cmd
+    for i in 0..src.len { b.push(src[i]) }
+    b.push(0u8)
+    Mci.send(b, .None, 0u32, 0u64)
+}
+
+fn son_nom(i: u64) -> str {
+    match i {
+        0u64 => "bon", 1u64 => "faux", 2u64 => "clic", 3u64 => "depart", 4u64 => "fin", 5u64 => "record", _ => "vol",   // 6 : son de rotation, fichiers vol0 a vol3
+    }
+}
+
+const MUSIQUE_FORT: u64 = 60u64   // volume MCI (sur 1000) par cran de musique : elle reste sous les bruitages
+
+// Ouvre les sons au premier appel, applique les volumes, joue les bruitages en attente.
+pub fn son_tick(mut g: Jeu) needs { Mci } {
+    if !g.son_pret {
+        g.son_pret = true
+        for i in 0..SONS {
+            if i != S_VOL { let _ = mci("open \"${g.racine}assets/sons/${son_nom(i)}.wav\" type mpegvideo alias s${i}") }
+        }
+        for k in 0..SONS_GLOBE { let _ = mci("open \"${g.racine}assets/sons/vol${k}.wav\" type mpegvideo alias v${k}") }
+        let _ = mci("open \"${g.racine}assets/sons/musique.wav\" type mpegvideo alias mus")
+        let _ = mci("setaudio mus volume to 0")
+        let _ = mci("play mus repeat")
+    }
+    let pose = g.vol_sons * 100u64 + g.vol_musique
+    if pose != g.vol_pose {
+        g.vol_pose = pose
+        for i in 0..SONS { let _ = mci("setaudio s${i} volume to ${g.vol_sons * 100u64}") }
+        for k in 0..SONS_GLOBE { let _ = mci("setaudio v${k} volume to ${g.vol_sons * 100u64}") }
+        let _ = mci("setaudio mus volume to ${g.vol_musique * MUSIQUE_FORT}")
+    }
+    for k in 0..g.sons.len() {
+        if g.vol_sons > 0u64 && g.sons[k] == S_VOL {
+            // un seul son de rotation a la fois : changer de choix coupe l'ecoute du precedent
+            for o in 0..SONS_GLOBE { let _ = mci("stop v${o}") }
+            let _ = mci("play v${g.son_globe} from 0")
+        } else if g.vol_sons > 0u64 && g.sons[k] < SONS {
+            let _ = mci("play s${g.sons[k]} from 0")
+        }
+    }
+    g.sons.clear()
+}
+
+// Traitement d'un message par la fenetre : les regles, puis le son qu'elles ont demande.
+fn sur(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, Mci } {
+    on(mut g, move msg, mut cmds)
+    son_tick(mut g)
+}
