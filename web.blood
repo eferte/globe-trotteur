@@ -1,0 +1,136 @@
+// web.blood - entree du navigateur : le jeu compile en WebAssembly, sans aucune importation.
+// La page (`web/`) fournit les fichiers, l'horloge et le son ; ce fichier n'expose que des fonctions.
+namespace quizz
+
+struct Web { s: ui.web.Surface<Msg>, g: Jeu }
+
+fn suite(mut g: Jeu, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
+    let c = move cmds
+    on(mut g, move msg, mut c)
+    c
+}
+
+@export("open_surface") pub fn open_surface(w: f32, h: f32, reduced: u32) -> u64 {
+    let g = jeu_de([], [], 1u64)
+    std.hot.box_new(Web { s: ui.web.Surface.open<Msg>(w, h, reduced != 0u32), g: move g })
+}
+
+@export("close_surface") pub fn close_surface(h: u64) -> u32 { if std.hot.try_box_drop<Web>(h) { 1u32 } else { 0u32 } }
+
+// Donne au jeu le contenu de `monde.bin` et de `drapeaux.bin`, puis les reglages gardes par le navigateur.
+// Sur le web il n'y a pas de classement : rien d'autre n'est garde, et aucun nom n'est demande.
+@export("quizz_charger") pub fn quizz_charger(h: u64, monde: [u8], drapeaux: [u8], reglages: [u8], graine: u64) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        w.g = jeu_de(monde, drapeaux, graine)
+        reglages_lus(mut w.g, reglages)
+        w.g.sans_hall = true
+        render(mut w.g)
+        if w.g.ok { 1u32 } else { 0u32 }
+    } ?? 0u32
+}
+
+@export("step_surface") pub fn step_surface(h: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    w.g.maintenant = now_ns
+    let fh = w.s.step_with(mut w.g, now_ns, kind, mods, a, b, draw, suite)
+    std.hot.box_put(h, move w)
+    ui.web.write_header(fh, mut header)
+}
+
+@export("edit_surface") pub fn edit_surface(h: u64, id: u64, time_ns: u64, basis: u64, command: u32, anchor: u32, caret: u32, data: [u8]) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        w.g.maintenant = time_ns
+        if w.s.edit_with(mut w.g, id, time_ns, basis, command, anchor, caret, data, draw, suite) { 1u32 } else { 0u32 }
+    } ?? 0u32
+}
+
+@export("read_surface_quads") pub fn read_quads(h: u64, mut out: [ui.engine.QuadInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_quads(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_tris") pub fn read_tris(h: u64, mut out: [ui.engine.TriInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_tris(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_icons") pub fn read_icons(h: u64, mut out: [ui.engine.IconRun]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_icons(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_runs") pub fn read_runs(h: u64, mut out: [ui.engine.TextRun]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_runs(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_glyphs") pub fn read_glyphs(h: u64, mut out: [ui.engine.GlyphInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_glyphs(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_strokes") pub fn read_strokes(h: u64, mut out: [ui.engine.StrokeInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_strokes(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_images") pub fn read_images(h: u64, mut out: [ui.engine.ImageInst]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_images(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_clips") pub fn read_clips(h: u64, mut out: [ui.engine.ClipRect]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_clips(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_text") pub fn read_text(h: u64, mut out: [u8]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_text(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_controls") pub fn read_controls(h: u64, mut out: [ui.engine.A11yNode]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_controls(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_names") pub fn read_names(h: u64, mut out: [u8]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_names(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+@export("read_surface_surfaces") pub fn read_surfaces(h: u64, mut out: [ui.web.SurfaceWire]) -> u32 {
+    let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
+    let n = w.s.copy_surfaces(mut out)
+    std.hot.box_put(h, move w)
+    n
+}
+
+// Nombre de triangles du globe en tete de la liste : la page les dessine sous l'interface, les suivants dessus.
+@export("quizz_fond") pub fn quizz_fond(h: u64) -> u32 { std.hot.try_with_box<Web, u32>(h) { w => w.g.out.len().to_u32() } ?? 0u32 }
+
+// Bruitages a jouer, un bit par `S_*` ; la file est videe.
+@export("quizz_sons") pub fn quizz_sons(h: u64) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut w =>
+        let bits = 0u32
+        for i in 0..w.g.sons.len() { bits = bits | (1u32 << w.g.sons[i].to_u32()) }
+        w.g.sons = []
+        bits
+    } ?? 0u32
+}
+
+// Reglages courants : volume des bruitages, volume de la musique, son du globe (un octet chacun).
+@export("quizz_reglages") pub fn quizz_reglages(h: u64) -> u32 {
+    std.hot.try_with_box<Web, u32>(h) { w => w.g.vol_sons.to_u32() | (w.g.vol_musique.to_u32() << 8u32) | (w.g.son_globe.to_u32() << 16u32) } ?? 0u32
+}

@@ -38,7 +38,7 @@ fn clic_globe(mut g: Jeu, x: f32, y: f32) {
     if touche { repondre_clic(mut g, p, pays_sous(g, p)) }
 }
 
-fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
+fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
     match move msg {
         Msg.Start => {
             if !g.lance {
@@ -47,19 +47,11 @@ fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
             }
         }
         Msg.Tick => {
-            let now = std.perf.now_ns()
+            let now = g.maintenant
             let dt: f32 = if g.dernier > 0u64 { std.f32.min(0.05, (now - g.dernier).to_f32() / 1000000000.0) } else { 0.016 }
             g.dernier = now
             g.temps = g.temps + dt
             camera_tick(mut g, dt)
-            if g.sauver {
-                g.sauver = false
-                let _ = try { std.sys.write_text("classement.dat", hall_texte(g))?; true } catch { std.sys.IoError => false }
-            }
-            if g.sauver_reglages {
-                g.sauver_reglages = false
-                let _ = try { std.sys.Fs.write("reglages.dat", reglages_octets(g))?; true } catch { std.sys.IoError => false }
-            }
             // Le globe n'est redessine que s'il a change : a l'arret, le jeu ne coute presque rien.
             let e = empreinte(g)
             let bat = g.anneau >= 0i64
@@ -143,7 +135,7 @@ fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs } {
         Msg.Signer => inscrire(mut g, g.nom.clone()),
         Msg.Passer => g.saisie = false,
         Msg.Classement => {
-            g.classement = !g.classement
+            g.classement = !g.classement && !g.sans_hall
             g.sons.push(S_CLIC)
         }
     }

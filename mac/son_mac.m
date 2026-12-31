@@ -1,4 +1,4 @@
-// Quiz du globe : son sur macOS (repris de Marée Mortelle).
+// Globe-trotteur : son sur macOS (repris de Marée Mortelle).
 // Le jeu pilote le son par des commandes texte MCI (`son.blood`). Sous Windows, `mciSendStringA`
 // vient de winmm. Ici, la même fonction interprète les commandes utilisées par le jeu
 // et les joue avec AVFoundation :

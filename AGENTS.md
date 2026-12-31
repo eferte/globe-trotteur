@@ -13,7 +13,7 @@ Tout le jeu est dans l'espace de noms `quizz` : un fichier appelle les fonctions
 | `rendu/` | caméra, projection, dessin du globe, drapeaux | n'écrit dans `Jeu` que la caméra et les listes de triangles |
 | `regles/` | vivier, questions, réponses, score, classement | pas de `ui.` ; un bruitage se demande par `g.sons.push(S_*)` |
 | `app/` | interface (`draw`), entrées (`on`), son (`son_tick`) | |
-| racine | `main.blood` (chargement, fenêtre, mise en scène `--essai`), `quiz_tests.blood` | |
+| racine | `main.blood` (chargement, fenêtre, mise en scène `--essai`), `web.blood` (entrée navigateur), `quiz_tests.blood` | |
 
 ## Où faire quoi
 
@@ -22,6 +22,8 @@ Tout le jeu est dans l'espace de noms `quizz` : un fichier appelle les fonctions
 - Ajouter un mode : constante `M_*` et `MODES` dans `etat/jeu.blood`, libellés dans `donnees/textes.blood`, question dans `question` (`regles/quiz.blood`), bandeau dans `bandeau` (`app/hud.blood`), test dans `quiz_tests.blood`. Le classement s'y adapte seul (un tableau par mode et par niveau).
 - Ajouter un bruitage : constante `S_*` et `SONS` dans `etat/jeu.blood`, nom dans `son_nom` (`app/son.blood`), synthèse dans `tools/build_sons.mjs`.
 - `on` ne joue aucun son : la fenêtre appelle `sur`, qui enchaîne `on` puis `son_tick`. Les tests appellent `on` et restent muets.
+- `on` ne lit ni l'horloge ni le disque : l'hôte (`sur` pour la fenêtre, `web.blood` pour le navigateur) pose `g.maintenant` avant chaque message et écrit ce que `g.sauver` / `g.sauver_reglages` demandent de garder.
+- Version navigateur : `sh tools/web.sh` fabrique `build/web`. Le globe (`g.out`) doit rester le premier `v.tris` de `draw` : la page le peint sous l'interface, les triangles suivants (drapeaux, roue) dessus.
 - Changer l'aspect du globe : `rendu/globe.blood`. La mise en page : `app/hud.blood` ; `dans_hud` doit suivre les panneaux à boutons, sinon leurs clics partent au globe.
 
 ## Vérifier

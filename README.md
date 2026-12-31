@@ -1,4 +1,4 @@
-# Quiz du globe
+# Globe-trotteur
 
 Quiz de géographie sur une planète en 3D, écrit en [Blood](https://blood-lang.org) v0.0.29. Client lourd pour macOS et Windows : pas de navigateur, pas de réseau.
 
@@ -41,7 +41,7 @@ blood run quizz.main --release
 
 ### macOS
 
-Le script construit `build/Quiz du globe.app`, qui se lance par double-clic (Apple Silicon, macOS 15 ou plus) :
+Le script construit `build/Globe-trotteur.app`, qui se lance par double-clic (Apple Silicon, macOS 15 ou plus) :
 
 ```sh
 sh tools/app_mac.sh
@@ -56,6 +56,26 @@ blood build quizz.main --release -o build/quizz.exe
 ```powershell
 .\build\quizz.exe
 ```
+
+## Version navigateur
+
+Le même code Blood se compile en WebAssembly ; la page n'ajoute que ce qui est propre au navigateur.
+
+```sh
+brew install llvm lld      # une fois : le clang d'Apple ne sait pas produire du WebAssembly
+sh tools/web.sh            # fabrique build/web
+python3 -m http.server 8123 --directory build/web
+```
+
+Puis ouvrir <http://localhost:8123>. Le dossier `build/web` (10 Mo) se dépose tel quel sur n'importe quel hébergement de fichiers statiques.
+
+| Fichier | Rôle |
+| --- | --- |
+| `web.blood` | les fonctions que le jeu expose au navigateur (aucune importation) |
+| `web/index.html`, `web/quizz.js` | la page : chargement des assets, dessin WebGL des triangles (globe, drapeaux, roue), son par Web Audio, réglages dans le stockage local du navigateur |
+| `tools/web.sh` | compile, copie l'hôte navigateur de Blood (paquet `ui.web`) et y pose deux points d'accroche |
+
+La version navigateur n'a pas de classement : le bilan montre l'épreuve, le niveau, le score et le temps, sans demander de nom ni rien enregistrer. L'interface (panneaux, textes, boutons) est dessinée par l'hôte de Blood. Le navigateur n'a pas la police de la version native : les textes y sont rendus avec la police système.
 
 La version Windows n'a pas encore été essayée. Le jeu n'utilise que les paquets `ui` et `ui.app` de Blood ; seul le son dépend du système (`winmm` sous Windows, `mac/son_mac.m` sur Mac). Le support Windows de Blood est expérimental.
 

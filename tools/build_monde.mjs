@@ -4,7 +4,7 @@
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { feature, mesh, neighbors } from 'topojson-client';
-import { geoArea, geoCentroid, geoDistance } from 'd3-geo';
+import { geoArea, geoCentroid, geoContains, geoDistance } from 'd3-geo';
 import earcut from 'earcut';
 import { Resvg } from '@resvg/resvg-js';
 
@@ -165,6 +165,27 @@ w.u32(0x31475a51); // "QZG1"
 w.u16(feats.length);
 let totalV = 0;
 let totalT = 0;
+// Un point qui représente le polygone et se trouve dedans : son centre de gravité, ou, pour une forme
+// en croissant (le Viêt Nam) dont le centre de gravité tombe chez le voisin, le point intérieur le plus
+// loin du bord parmi les milieux de ses arêtes intérieures.
+function dedans(p) {
+  const c = geoCentroid(p);
+  if (geoContains(p, c)) return c;
+  const bord = p.coordinates[0];
+  let mieux = c;
+  let marge = -1;
+  for (let a = 0; a < bord.length; a += 1) {
+    for (let b = a + 2; b < bord.length; b += 1) {
+      const m = [(bord[a][0] + bord[b][0]) / 2, (bord[a][1] + bord[b][1]) / 2];
+      if (Math.abs(bord[a][0] - bord[b][0]) > 180 || !geoContains(p, m)) continue;
+      let d = Infinity;
+      for (const q of bord) d = Math.min(d, geoDistance(m, q));
+      if (d > marge) { marge = d; mieux = m; }
+    }
+  }
+  return mieux;
+}
+
 const codes = [];
 for (const [i, f] of feats.entries()) {
   if (process.env.TRACE) console.error(i, f.properties.name);
@@ -175,7 +196,7 @@ for (const [i, f] of feats.entries()) {
   const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates;
   const info = polys.map((coordinates) => {
     const p = { type: 'Polygon', coordinates };
-    return { area: geoArea(p), centroid: geoCentroid(p), coordinates };
+    return { area: geoArea(p), centroid: dedans(p), coordinates };
   }).sort((a, b) => b.area - a.area);
   const area = geoArea(f);
   const jouable = JOUABLES.has(a2);

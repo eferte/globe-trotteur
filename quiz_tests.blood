@@ -17,7 +17,7 @@ fn viser(mut g: Jeu, i: u64) {
 }
 
 // Clic au centre de l'ecran de jeu, la ou la camera regarde.
-fn cliquer_centre(mut g: Jeu) needs { std.sys.Fs } {
+fn cliquer_centre(mut g: Jeu) {
     let u = vue(g)
     let cmds = ui.Cmds.new<Msg>()
     on(mut g, Msg.Appui { x: u.cx, y: u.cy }, mut cmds)
@@ -230,5 +230,26 @@ test "chaque pays propose a un code unique, et l'Australie est le continent" {
         }
         let au = pays_de(g, "AU")
         assert g.m.pays[au].km2 > 7000000.0 && g.m.pays[au].jouable
+    }
+}
+
+test "un clic au centre de chaque pays jouable le designe" {
+    provide { std.sys.Host } {
+        let g = charger()
+        g.mode = M_NOM
+        g.niveau = N_EXPERT
+        nouvelle_partie(mut g)
+        let rates: str = ""
+        for i in 0..g.m.pays.len() {
+            if g.m.pays[i].jouable {
+                g.questions[g.qi] = i
+                g.phase = P_REPONSE
+                g.ecran = E_JEU
+                viser(mut g, i)
+                cliquer_centre(mut g)
+                if !(g.phase == P_VERDICT && g.juste) { rates.push("${g.m.pays[i].a2}:${g.phase}:${g.clic} ") }
+            }
+        }
+        assert rates == ""
     }
 }

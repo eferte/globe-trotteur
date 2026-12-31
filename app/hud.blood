@@ -106,7 +106,7 @@ fn menu(g: Jeu, mut v: ui.View<Msg>) {
     v.col("menu", ui.Box { w: .Fixed(MENU_W), h: .Fill, justify: .Center, pad: ui.Insets.all(20.0) }) { mut v =>
         v.col("carte", ui.Box { gap: 9.0, style: carte }) { mut v =>
             v.row("tt", ui.Box { align: .Center }) { mut v =>
-                v.text("t", "Quiz du globe", titre)
+                v.text("t", "Globe-trotteur", titre)
                 vide(mut v, "sp")
                 engrenage(g, mut v, "roue")
             }
@@ -134,11 +134,11 @@ fn menu(g: Jeu, mut v: ui.View<Msg>) {
             vide(mut v, "e3")
             bouton(mut v, "go", "JOUER", .Fill, 50.0, jouer, jouer_t, Msg.Jouer)
             let rec = meilleur(g, g.mode, g.niveau)
-            v.row("bas", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
+            if !g.sans_hall { v.row("bas", ui.Box { align: .Center, gap: 8.0 }) { mut v =>
                 v.text("rec", if rec > 0u64 { "Record : ${rec} points" } else { "Aucun score classé ici" }, aide)
                 vide(mut v, "sp")
                 bouton(mut v, "hall", "Classement", .Fixed(118.0), 32.0, item, nom, Msg.Classement)
-            }
+            } }
         }
     }
 }
@@ -349,7 +349,7 @@ fn bilan(g: Jeu, mut v: ui.View<Msg>) {
                 }
             } else {
                 if g.place >= 0i64 { v.text("pl", "★ Te voilà n° ${g.place + 1i64} du classement !", invite) }
-                lignes_hall(g, mut v, g.mode, g.niveau, g.place)
+                if !g.sans_hall { lignes_hall(g, mut v, g.mode, g.niveau, g.place) }
                 v.row("btn", ui.Box { gap: 12.0 }) { mut v =>
                     bouton(mut v, "re", "Rejouer  ⏎", .Fill, 48.0, rejouer, rejouer_t, Msg.Jouer)
                     bouton(mut v, "me", "Menu", .Fill, 48.0, retour, retour_t, Msg.Menu)
@@ -360,9 +360,8 @@ fn bilan(g: Jeu, mut v: ui.View<Msg>) {
 }
 
 fn draw(g: Jeu, mut v: ui.View<Msg>) {
-    let nuit = v.style(ui.Style { bg: .Some(ui.Color.srgb(4u8, 6u8, 20u8, 1.0)) })
     let alerte = v.style(ui.Style { color: .Some(ui.Color.srgb(255u8, 120u8, 120u8, 1.0)), font: ui.Font { size_pt: 18.0 } })
-    v.stack("root", ui.Box { h: .Fill, style: nuit }) { mut v =>
+    v.stack("root", ui.Box { h: .Fill }) { mut v =>
         v.tris(g.out.view_of())
         if !g.ok {
             v.text("err", "assets/monde.bin introuvable : lance le jeu depuis le dossier du projet.", alerte)

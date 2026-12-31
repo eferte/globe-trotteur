@@ -189,7 +189,6 @@ fn anneau(mut g: Jeu, u: Vue) {
 }
 
 pub fn render(mut g: Jeu) {
-    let t = std.perf.now_ns()
     let n = g.m.verts.len()
     if g.sx.len() != n {
         g.sx = Vec.filled(n, 0.0)
@@ -199,13 +198,14 @@ pub fn render(mut g: Jeu) {
     }
     g.out.clear()
     let u = vue(g)
+    // Le fond de nuit est le premier dessin de la liste : dans le navigateur, le globe est peint sous l'interface.
+    quad(mut g.out, 0.0, 0.0, g.w, 0.0, g.w, g.h, 0.0, g.h, ui.Color.srgb(4u8, 6u8, 20u8, 1.0))
     etoiles(mut g, u)
     disque(mut g, u)
     graticule(mut g, u)
     terres(mut g, u)
     frontieres(mut g, u)
     anneau(mut g, u)
-    g.ms = g.ms * 0.9 + 0.1 * (std.perf.now_ns() - t).to_f32() / 1000000.0
 }
 
 // Pays qui contient le point `p` de la sphere, -1 en mer.

@@ -55,6 +55,16 @@ pub fn son_tick(mut g: Jeu) needs { Mci } {
 
 // Traitement d'un message par la fenetre : les regles, puis le son qu'elles ont demande.
 fn sur(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) needs { std.sys.Fs, Mci } {
+    g.maintenant = std.perf.now_ns()
     on(mut g, move msg, mut cmds)
+    // `on` ne touche ni au disque ni au son : c'est l'hote qui ecrit ce qu'il demande de garder.
+    if g.sauver {
+        g.sauver = false
+        let _ = try { std.sys.write_text("classement.dat", hall_texte(g))?; true } catch { std.sys.IoError => false }
+    }
+    if g.sauver_reglages {
+        g.sauver_reglages = false
+        let _ = try { std.sys.Fs.write("reglages.dat", reglages_octets(g))?; true } catch { std.sys.IoError => false }
+    }
     son_tick(mut g)
 }

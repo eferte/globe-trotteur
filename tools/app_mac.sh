@@ -1,9 +1,9 @@
 #!/bin/sh
-# Construit `build/Quiz du globe.app` : une application macOS qui se lance par double-clic.
+# Construit `build/Globe-trotteur.app` : une application macOS qui se lance par double-clic.
 # À lancer depuis la racine du projet : sh tools/app_mac.sh
 set -eu
 
-NOM="Quiz du globe"
+NOM="Globe-trotteur"
 APP="build/$NOM.app"
 VERSION=$(sed -n 's/.*version: "\(.*\)".*/\1/p' package.blood | head -1)
 
@@ -15,12 +15,15 @@ cp build/quizz "$APP/Contents/MacOS/quizz-bin"
 cp -R assets "$APP/Contents/Resources/assets"
 cp LICENSE CREDITS.md "$APP/Contents/Resources/" 2>/dev/null || true
 
-# Le jeu lit `assets/` et écrit `scores.dat` dans le dossier courant. Lancé par le Finder, ce
+# Le jeu lit `assets/` et écrit `classement.dat` et `reglages.dat` dans le dossier courant. Lancé par le Finder, ce
 # dossier est `/` : le lanceur se place dans Application Support, où un lien mène aux assets.
 cat > "$APP/Contents/MacOS/quizz" <<'LANCEUR'
 #!/bin/sh
 ICI=$(cd "$(dirname "$0")" && pwd)
-DOSSIER="$HOME/Library/Application Support/Quiz du globe"
+DOSSIER="$HOME/Library/Application Support/Globe-trotteur"
+# Le jeu s'appelait « Quiz du globe » : son classement et ses réglages suivent le nouveau nom.
+ANCIEN="$HOME/Library/Application Support/Quiz du globe"
+[ -d "$ANCIEN" ] && [ ! -d "$DOSSIER" ] && mv "$ANCIEN" "$DOSSIER"
 mkdir -p "$DOSSIER" && cd "$DOSSIER" && ln -sfn "$ICI/../Resources/assets" assets || cd "$ICI/../Resources"
 exec "$ICI/quizz-bin" "$@"
 LANCEUR

@@ -2,10 +2,10 @@ Package {
     name: "quizz"
     version: "0.1.0"
     entry: "quizz.main"
-    windows: Windows { product: "Quiz du globe", description: "Quiz du globe" }
-    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }]
+    windows: Windows { product: "Globe-trotteur", description: "Globe-trotteur" }
+    deps: [Dep { name: "ui", source: .Blood, allow_ffi: true, allow_callbacks: ["blood_ui_live_relayout_cb"] }, Dep { name: "ui.app", source: .Blood, allow_ffi: true }, Dep { name: "ui.web", source: .Blood, allow_ffi: true }]
     ffi: .Some { value: Ffi {
-        symbols: ["mciSendStringA"]
+        symbols: ["mciSendStringA", "open_surface", "close_surface", "step_surface", "edit_surface", "read_surface_*", "quizz_*"]
         windows: Link { libs: ["winmm"], ld_flags: ["-Wl,/SUBSYSTEM:WINDOWS"] }
         macos: Link { c_sources: ["mac/son_mac.m"], c_flags: ["-fobjc-arc"], frameworks: ["AVFoundation"] }
     } }

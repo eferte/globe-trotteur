@@ -97,6 +97,7 @@ pub struct Jeu {
     survol: i64 = -1i64
     // horloge
     lance: bool = false
+    maintenant: u64 = 0u64      // horloge en ns, donnee par l'hote (fenetre ou navigateur) avant chaque message
     dernier: u64 = 0u64
     temps: f32 = 0.0
     // partie
@@ -120,6 +121,7 @@ pub struct Jeu {
     duree: f32 = 0.0            // secondes de reflexion cumulees sur la partie
     // classement (Hall of Fame)
     hall: Vec<Entree> = []
+    sans_hall: bool = false     // version navigateur : pas de classement, le bilan montre le score sans rien garder
     saisie: bool = false        // le bilan attend le nom du joueur
     nom: str = ""
     place: i64 = -1i64          // rang obtenu dans le tableau (0 = premier), -1 si non classe

@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Globe-trotteur</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #03040e; overflow: hidden; }
+  #surface { width: 100vw; height: 100vh; touch-action: none; user-select: none; }
+  #etat { position: fixed; inset: 0; display: grid; place-items: center; color: #aab8e2; font: 16px system-ui, sans-serif; pointer-events: none; }
+</style>
+</head>
+<body>
+<div id="surface">
+  <canvas id="globe" aria-hidden="true"></canvas>
+  <canvas id="back" aria-hidden="true"></canvas>
+  <canvas id="labels" aria-hidden="true"></canvas>
+  <canvas id="dessus" aria-hidden="true"></canvas>
+  <div id="access"></div>
+</div>
+<div id="etat">Chargement du globe…</div>
+<script type="module" src="quizz.js"></script>
+</body>
+</html>
