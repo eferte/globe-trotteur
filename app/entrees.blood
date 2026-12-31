@@ -18,6 +18,7 @@ pub enum Msg {
     Params
     Volume { musique: bool, v: u64 }
     SonGlobe { k: u64 }
+    Rendu { k: u64 }
     Rien
     Nom { texte: str }
     Signer
@@ -30,7 +31,7 @@ fn empreinte(g: Jeu) -> f32 {
     let marques: u64 = 0u64
     for i in 0..g.marques.len() { marques = marques * 31u64 % 1000003u64 + g.marques[i].to_u64() * (i + 1u64) }
     g.lon * 1.7 + g.lat * 3.1 + g.dist * 977.0 + g.w * 0.37 + g.h * 0.53 + g.ecran.to_f32() * 11.0 + (g.survol + 2i64).to_f32() * 0.71
-        + (if g.voile { 5.5 } else { 0.0 }) + (marques % 100000u64).to_f32() * 0.013
+        + (if g.voile { 5.5 } else { 0.0 }) + g.rendu.to_f32() * 23.0 + (marques % 100000u64).to_f32() * 0.013
 }
 
 fn clic_globe(mut g: Jeu, x: f32, y: f32) {
@@ -129,6 +130,11 @@ fn on(mut g: Jeu, move msg: Msg, mut cmds: ui.Cmds<Msg>) {
             g.son_globe = std.num.min(k, SONS_GLOBE - 1u64)
             g.sauver_reglages = true
             g.sons.push(S_VOL)
+        }
+        Msg.Rendu { k } => {
+            g.rendu = std.num.min(k, RENDUS - 1u64)
+            g.sauver_reglages = true
+            g.sons.push(S_CLIC)
         }
         Msg.Rien => {}
         Msg.Nom { texte } => if texte.len() <= NOM_MAX { g.nom = texte },

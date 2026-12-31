@@ -24,7 +24,8 @@ Tout le jeu est dans l'espace de noms `quizz` : un fichier appelle les fonctions
 - `on` ne joue aucun son : la fenêtre appelle `sur`, qui enchaîne `on` puis `son_tick`. Les tests appellent `on` et restent muets.
 - `on` ne lit ni l'horloge ni le disque : l'hôte (`sur` pour la fenêtre, `web.blood` pour le navigateur) pose `g.maintenant` avant chaque message et écrit ce que `g.sauver` / `g.sauver_reglages` demandent de garder.
 - Version navigateur : `sh tools/web.sh` fabrique `build/web`. Le globe (`g.out`) doit rester le premier `v.tris` de `draw` : la page le peint sous l'interface, les triangles suivants (drapeaux, roue) dessus.
-- Changer l'aspect du globe : `rendu/globe.blood`. La mise en page : `app/hud.blood` ; `dans_hud` doit suivre les panneaux à boutons, sinon leurs clics partent au globe.
+- Changer l'aspect du globe : `rendu/globe.blood`. Chaque aspect proposé dans les paramètres est une constante `R_*` (`etat/jeu.blood`), une valeur `Aspect` dans `aspect`, une palette dans `teinte`, un nom dans `nom_rendu` (`donnees/textes.blood`).
+- Écran étroit (téléphone) : `etroit(w)` dans `app/hud.blood` ; les panneaux prennent `tient(voulu, w)`. Dans le navigateur, la page donne la taille de l'écran au jeu par `quizz_taille`. La mise en page : `app/hud.blood` ; `dans_hud` doit suivre les panneaux à boutons, sinon leurs clics partent au globe.
 
 ## Vérifier
 

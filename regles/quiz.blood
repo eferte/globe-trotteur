@@ -192,6 +192,7 @@ pub fn reglages_lus(mut g: Jeu, b: [u8]) {
         g.vol_musique = std.num.min(b[1u64].to_u64(), VOL_MAX)
     }
     if b.len() >= 3u64 && b[2u64].to_u64() < SONS_GLOBE { g.son_globe = b[2u64].to_u64() }
+    if b.len() >= 4u64 && b[3u64].to_u64() < RENDUS { g.rendu = b[3u64].to_u64() }
 }
 
-pub fn reglages_octets(g: Jeu) -> Vec<u8> { [g.vol_sons.to_u8(), g.vol_musique.to_u8(), g.son_globe.to_u8()] }
+pub fn reglages_octets(g: Jeu) -> Vec<u8> { [g.vol_sons.to_u8(), g.vol_musique.to_u8(), g.son_globe.to_u8(), g.rendu.to_u8()] }

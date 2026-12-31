@@ -29,6 +29,25 @@ fn suite(mut g: Jeu, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     } ?? 0u32
 }
 
+// Taille de l'ecran en pixels CSS : la mise en page (telephone ou bureau) et le globe en dependent.
+@export("quizz_taille") pub fn quizz_taille(h: u64, w: f32, hh: f32) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut b =>
+        b.g.w = w
+        b.g.h = hh
+        render(mut b.g)
+        1u32
+    } ?? 0u32
+}
+
+// Pincement a deux doigts : zoome le globe comme la molette (`d` > 0 eloigne) et lache le glisser en cours.
+@export("quizz_pince") pub fn quizz_pince(h: u64, d: f32) -> u32 {
+    std.hot.try_with_box_mut<Web, u32>(h) { mut b =>
+        b.g.appui = false
+        zoomer(mut b.g, d, true)
+        1u32
+    } ?? 0u32
+}
+
 @export("step_surface") pub fn step_surface(h: u64, now_ns: u64, kind: u32, mods: u32, a: i32, b: i32, mut header: [u32]) -> u32 {
     let .Some(w) = std.hot.try_box_take<Web>(h) else { return 0u32 }
     w.g.maintenant = now_ns
@@ -130,7 +149,7 @@ fn suite(mut g: Jeu, move msg: Msg, move cmds: ui.Cmds<Msg>) -> ui.Cmds<Msg> {
     } ?? 0u32
 }
 
-// Reglages courants : volume des bruitages, volume de la musique, son du globe (un octet chacun).
+// Reglages courants : volume des bruitages, volume de la musique, son du globe, aspect du globe (un octet chacun).
 @export("quizz_reglages") pub fn quizz_reglages(h: u64) -> u32 {
-    std.hot.try_with_box<Web, u32>(h) { w => w.g.vol_sons.to_u32() | (w.g.vol_musique.to_u32() << 8u32) | (w.g.son_globe.to_u32() << 16u32) } ?? 0u32
+    std.hot.try_with_box<Web, u32>(h) { w => w.g.vol_sons.to_u32() | (w.g.vol_musique.to_u32() << 8u32) | (w.g.son_globe.to_u32() << 16u32) | (w.g.rendu.to_u32() << 24u32) } ?? 0u32
 }

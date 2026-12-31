@@ -11,6 +11,7 @@ pub const MENU_W: f32 = 430.0
 
 pub fn cross(a: V3, b: V3) -> V3 { V3 { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x } }
 
+// Sur un ecran etroit (telephone), le globe remonte en jeu : les panneaux empiles occupent le bas.
 pub fn vue(g: Jeu) -> Vue {
     let (sl, cl) = std.f32.sin_cos(g.lat * 0.01745329)
     let (so, co) = std.f32.sin_cos(g.lon * 0.01745329)
@@ -18,7 +19,7 @@ pub fn vue(g: Jeu) -> Vue {
     let cx = if g.ecran == E_MENU && g.w > 900.0 { (g.w + MENU_W) * 0.5 } else { g.w * 0.5 }
     Vue {
         e: V3 { x: -so, y: 0.0, z: -co }, n: V3 { x: -sl * co, y: cl, z: sl * so }, c: V3 { x: cl * co, y: sl, z: -cl * so },
-        d: g.dist, f, cx, cy: if g.ecran == E_JEU { g.h * 0.54 } else { g.h * 0.5 }, lim: 1.0 / g.dist, r: f / std.f32.sqrt(g.dist * g.dist - 1.0),
+        d: g.dist, f, cx, cy: if g.ecran != E_JEU { g.h * 0.5 } else if g.w < 700.0 { g.h * 0.4 } else { g.h * 0.54 }, lim: 1.0 / g.dist, r: f / std.f32.sqrt(g.dist * g.dist - 1.0),
     }
 }
 

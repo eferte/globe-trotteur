@@ -20,6 +20,7 @@ fn essai(mut g: Jeu) needs { std.sys.Env, std.sys.Stdio } {
     let a = std.os.args()
     for i in 0..a.len() {
         if a[i] == "--params" { g.params = true }
+        if a[i] == "--rendu" && i + 1u64 < a.len() { g.rendu = std.num.min(std.num.parse_u64(a[i + 1u64]) ?? 0u64, RENDUS - 1u64) }
         if a[i] == "--classement" { g.classement = true }
         if a[i] == "--signe" && g.ecran == E_BILAN { inscrire(mut g, "Emmanuel") }
         if a[i] == "--essai" && i + 1u64 < a.len() && g.ok {

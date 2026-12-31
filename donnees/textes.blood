@@ -49,3 +49,19 @@ pub fn nom_son_globe(k: u64) -> str {
         0u64 => "Roue", 1u64 => "Harpe", 2u64 => "Synthé", _ => "Souffle",
     }
 }
+
+pub fn nom_rendu(k: u64) -> str {
+    match k {
+        0u64 => "Couleurs", 1u64 => "Traits", 2u64 => "Relief", 3u64 => "Atlas", _ => "Néon",
+    }
+}
+
+pub fn aide_rendu(k: u64) -> str {
+    match k {
+        0u64 => "Chaque pays a sa couleur vive.",
+        1u64 => "Pas de couleurs : seulement le tracé des frontières.",
+        2u64 => "Les terres sortent de l'océan, éclairées de côté.",
+        3u64 => "Un vieil atlas : parchemin, encre brune, teintes passées.",
+        _ => "La nuit : terres sombres, frontières lumineuses.",
+    }
+}

@@ -134,6 +134,7 @@ pub struct Jeu {
     son_pret: bool = false
     vol_sons: u64 = 7u64        // 0 (coupe) a 10
     vol_musique: u64 = 5u64     // 0 (coupe) a 10
+    rendu: u64 = 0u64           // aspect du globe : R_COULEURS, R_TRAITS, R_RELIEF, R_ATLAS, R_NEON
     son_globe: u64 = 0u64       // son de la rotation : 0 roue, 1 harpe, 2 synthe, 3 souffle
     vol_pose: u64 = 9999u64     // dernier reglage envoye au lecteur
     params: bool = false
@@ -164,6 +165,13 @@ pub const S_VOL: u64 = 6u64
 pub const SONS: u64 = 7u64
 pub const VOL_MAX: u64 = 10u64
 pub const SONS_GLOBE: u64 = 4u64
+// Aspects du globe, au choix dans les parametres.
+pub const R_COULEURS: u64 = 0u64
+pub const R_TRAITS: u64 = 1u64
+pub const R_RELIEF: u64 = 2u64
+pub const R_ATLAS: u64 = 3u64
+pub const R_NEON: u64 = 4u64
+pub const RENDUS: u64 = 5u64
 pub const ROUE: f32 = 22.0
 
 pub const DRAP_W: f32 = 150.0

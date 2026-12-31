@@ -1,7 +1,83 @@
 // globe.blood - dessin du globe : etoiles, halo, ocean, pays, frontieres, anneau (render).
 namespace quizz
 
-fn teinte(k: u64) -> ui.Color {
+// Ce qui change d'un aspect du globe a l'autre (voir `R_*`).
+struct Aspect {
+    fond: ui.Color           // la nuit autour du globe
+    etoiles: f32             // opacite des etoiles
+    mer_bord: ui.Color
+    mer_coeur: ui.Color
+    lueur: ui.Color          // halo autour du globe
+    grille: ui.Color         // meridiens et paralleles
+    plein: bool              // les pays sont remplis ; sinon seuls le pays vise, survole ou marque le sont
+    ombre: f32               // contraste de l'eclairage des terres
+    hauteur: f32             // les terres depassent de l'ocean de cette fraction du rayon
+    trait: ui.Color          // frontieres
+    epais: f32               // epaisseur des frontieres, en multiple de l'epaisseur normale
+}
+
+fn aspect(rendu: u64) -> Aspect {
+    match rendu {
+        R_TRAITS => Aspect {
+            fond: ui.Color.srgb(3u8, 5u8, 14u8, 1.0), etoiles: 0.6,
+            mer_bord: ui.Color.srgb(6u8, 12u8, 30u8, 1.0), mer_coeur: ui.Color.srgb(14u8, 28u8, 62u8, 1.0),
+            lueur: ui.Color.srgb(120u8, 200u8, 255u8, 0.34), grille: ui.Color.srgb(150u8, 200u8, 255u8, 0.13),
+            plein: false, ombre: 0.42, hauteur: 0.0,
+            trait: ui.Color.srgb(150u8, 222u8, 255u8, 0.95), epais: 1.25,
+        },
+        R_RELIEF => Aspect {
+            fond: ui.Color.srgb(4u8, 6u8, 20u8, 1.0), etoiles: 1.0,
+            mer_bord: ui.Color.srgb(6u8, 22u8, 70u8, 1.0), mer_coeur: ui.Color.srgb(40u8, 112u8, 204u8, 1.0),
+            lueur: ui.Color.srgb(90u8, 170u8, 255u8, 0.42), grille: ui.Color.srgb(255u8, 255u8, 255u8, 0.06),
+            plein: true, ombre: 0.95, hauteur: 0.035,
+            trait: ui.Color.srgb(8u8, 16u8, 44u8, 0.55), epais: 0.8,
+        },
+        R_ATLAS => Aspect {
+            fond: ui.Color.srgb(30u8, 22u8, 14u8, 1.0), etoiles: 0.0,
+            mer_bord: ui.Color.srgb(196u8, 172u8, 124u8, 1.0), mer_coeur: ui.Color.srgb(238u8, 222u8, 184u8, 1.0),
+            lueur: ui.Color.srgb(255u8, 214u8, 150u8, 0.3), grille: ui.Color.srgb(96u8, 62u8, 28u8, 0.26),
+            plein: true, ombre: 0.3, hauteur: 0.0,
+            trait: ui.Color.srgb(74u8, 44u8, 20u8, 0.9), epais: 1.0,
+        },
+        R_NEON => Aspect {
+            fond: ui.Color.srgb(6u8, 2u8, 16u8, 1.0), etoiles: 0.7,
+            mer_bord: ui.Color.srgb(4u8, 2u8, 14u8, 1.0), mer_coeur: ui.Color.srgb(22u8, 10u8, 52u8, 1.0),
+            lueur: ui.Color.srgb(214u8, 70u8, 255u8, 0.46), grille: ui.Color.srgb(90u8, 240u8, 255u8, 0.12),
+            plein: true, ombre: 0.42, hauteur: 0.0,
+            trait: ui.Color.srgb(255u8, 86u8, 214u8, 1.0), epais: 1.35,
+        },
+        _ => Aspect {
+            fond: ui.Color.srgb(4u8, 6u8, 20u8, 1.0), etoiles: 1.0,
+            mer_bord: ui.Color.srgb(10u8, 32u8, 92u8, 1.0), mer_coeur: ui.Color.srgb(46u8, 124u8, 214u8, 1.0),
+            lueur: ui.Color.srgb(90u8, 170u8, 255u8, 0.42), grille: ui.Color.srgb(255u8, 255u8, 255u8, 0.09),
+            plein: true, ombre: 0.42, hauteur: 0.0,
+            trait: ui.Color.srgb(8u8, 16u8, 44u8, 0.75), epais: 1.0,
+        },
+    }
+}
+
+// Couleur d'un pays : six teintes par aspect, reparties pour que deux voisins different.
+fn teinte(rendu: u64, k: u64) -> ui.Color {
+    if rendu == R_ATLAS {
+        return match k {
+            0u64 => ui.Color.srgb(214u8, 178u8, 108u8, 1.0),
+            1u64 => ui.Color.srgb(150u8, 170u8, 122u8, 1.0),
+            2u64 => ui.Color.srgb(198u8, 130u8, 104u8, 1.0),
+            3u64 => ui.Color.srgb(222u8, 160u8, 96u8, 1.0),
+            4u64 => ui.Color.srgb(160u8, 146u8, 168u8, 1.0),
+            _ => ui.Color.srgb(186u8, 190u8, 138u8, 1.0),
+        }
+    }
+    if rendu == R_NEON {
+        return match k {
+            0u64 => ui.Color.srgb(44u8, 22u8, 96u8, 1.0),
+            1u64 => ui.Color.srgb(14u8, 58u8, 96u8, 1.0),
+            2u64 => ui.Color.srgb(86u8, 16u8, 84u8, 1.0),
+            3u64 => ui.Color.srgb(20u8, 40u8, 110u8, 1.0),
+            4u64 => ui.Color.srgb(62u8, 20u8, 120u8, 1.0),
+            _ => ui.Color.srgb(12u8, 70u8, 84u8, 1.0),
+        }
+    }
     match k {
         0u64 => ui.Color.srgb(255u8, 209u8, 102u8, 1.0),
         1u64 => ui.Color.srgb(6u8, 214u8, 160u8, 1.0),
@@ -12,6 +88,8 @@ fn teinte(k: u64) -> ui.Color {
     }
 }
 
+fn avec_alpha(c: ui.Color, a: f32) -> ui.Color { ui.Color { r: c.r, g: c.g, b: c.b, a } }
+
 fn couleur_marque(k: u8) -> ui.Color {
     if k == K_CIBLE { return ui.Color.srgb(255u8, 226u8, 60u8, 1.0) }
     if k == K_BON { return ui.Color.srgb(60u8, 230u8, 120u8, 1.0) }
@@ -20,7 +98,8 @@ fn couleur_marque(k: u8) -> ui.Color {
 
 fn hasard(i: u64) -> f32 { (std.rand.splitmix_mix(i * 7919u64 + 13u64) % 100000u64).to_f32() / 100000.0 }
 
-fn etoiles(mut g: Jeu, u: Vue) {
+fn etoiles(mut g: Jeu, u: Vue, force: f32) {
+    if force <= 0.0 { return }
     let s = std.f32.max(g.w, g.h) * 0.75
     for i in 0..420u64 {
         let p = lonlat(hasard(i * 3u64) * 360.0 - 180.0, std.f32.asin(hasard(i * 3u64 + 1u64) * 2.0 - 1.0) * 57.29578)
@@ -30,19 +109,19 @@ fn etoiles(mut g: Jeu, u: Vue) {
             let y = g.h * 0.5 - dot(p, u.n) * s
             let k = hasard(i * 3u64 + 2u64)
             let r = 0.5 + 1.3 * k * k
-            let a = 0.25 + 0.6 * k
+            let a = (0.25 + 0.6 * k) * force
             quad(mut g.out, x - r, y, x, y - r, x + r, y, x, y + r, rgba(0.85, 0.9, 1.0, a))
         }
     }
 }
 
-fn disque(mut g: Jeu, u: Vue) {
+fn disque(mut g: Jeu, u: Vue, asp: Aspect) {
     let n = 96u64
     let sombre: f32 = if g.voile { 0.5 } else { 1.0 }
-    let bord = terne(ui.Color.srgb(10u8, 32u8, 92u8, 1.0), sombre)
-    let coeur = terne(ui.Color.srgb(46u8, 124u8, 214u8, 1.0), sombre)
-    let lueur = ui.Color.srgb(90u8, 170u8, 255u8, 0.42)
-    let rien = ui.Color.srgb(90u8, 170u8, 255u8, 0.0)
+    let bord = terne(asp.mer_bord, sombre)
+    let coeur = terne(asp.mer_coeur, sombre)
+    let lueur = asp.lueur
+    let rien = avec_alpha(asp.lueur, 0.0)
     let hx = u.cx - u.r * 0.32
     let hy = u.cy - u.r * 0.36
     let px = u.cx + u.r
@@ -74,8 +153,8 @@ fn fil(mut g: Jeu, u: Vue, p: V3, premier: bool, lx: f32, ly: f32, lv: bool, wd:
     (x, y, v)
 }
 
-fn graticule(mut g: Jeu, u: Vue) {
-    let c = rgba(1.0, 1.0, 1.0, if g.voile { 0.04 } else { 0.09 })
+fn graticule(mut g: Jeu, u: Vue, asp: Aspect) {
+    let c = avec_alpha(asp.grille, if g.voile { asp.grille.a * 0.45 } else { asp.grille.a })
     for m in 0..18u64 {
         let lon = m.to_f32() * 20.0 - 180.0
         let (lx, ly, lv) = (0.0f32, 0.0f32, false)
@@ -98,10 +177,14 @@ fn graticule(mut g: Jeu, u: Vue) {
     }
 }
 
-fn terres(mut g: Jeu, u: Vue) {
+// Dessine les pays a la hauteur `haut` au-dessus de l'ocean (1.0 = a sa surface). `socle` peint leur
+// ombre portee : l'aspect Relief dessine d'abord les socles, puis les terres surelevees par-dessus.
+fn terres(mut g: Jeu, u: Vue, asp: Aspect, haut: f32, socle: bool) {
     let horizon = std.f32.acos(u.lim)
     for i in 0..g.m.pays.len() {
-        if angle(g.m.pays[i].centre, u.c) <= horizon + g.m.pays[i].angle {
+        let mk = g.marques[i]
+        let vu = g.survol == i.to_i64() && mk == K_RIEN
+        if (asp.plein || mk != K_RIEN || vu) && angle(g.m.pays[i].centre, u.c) <= horizon + g.m.pays[i].angle {
             let v0 = g.m.pays[i].v0
             let v1 = v0 + g.m.pays[i].nv
             for k in v0..v1 {
@@ -109,15 +192,15 @@ fn terres(mut g: Jeu, u: Vue) {
                 let x = dot(p, u.e)
                 let y = dot(p, u.n)
                 let z = dot(p, u.c)
-                let q = u.f / (u.d - z)
-                g.sx[k] = u.cx + x * q
-                g.sy[k] = u.cy - y * q
+                let q = u.f / (u.d - z * haut)
+                g.sx[k] = u.cx + x * haut * q
+                g.sy[k] = u.cy - y * haut * q
                 g.sz[k] = z
-                g.sl[k] = 0.6 + 0.42 * std.f32.max(0.0, -0.45 * x + 0.52 * y + 0.72 * z)
+                g.sl[k] = if socle { 0.3 } else { 1.02 - asp.ombre + asp.ombre * std.f32.max(0.0, -0.45 * x + 0.52 * y + 0.72 * z) }
             }
-            let mk = g.marques[i]
-            let c = if mk != K_RIEN { couleur_marque(mk) } else if g.voile { terne(teinte(g.m.pays[i].teinte), 0.3) } else { teinte(g.m.pays[i].teinte) }
-            let c = if g.survol == i.to_i64() && mk == K_RIEN { rgba(c.r * 0.6 + 0.4, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4, 1.0) } else { c }
+            let base = teinte(g.rendu, g.m.pays[i].teinte)
+            let c = if mk != K_RIEN { couleur_marque(mk) } else if g.voile { terne(base, 0.3) } else { base }
+            let c = if !vu { c } else if asp.plein { rgba(c.r * 0.6 + 0.4, c.g * 0.6 + 0.4, c.b * 0.6 + 0.4, 1.0) } else { avec_alpha(asp.trait, 0.3) }
             let t0 = g.m.pays[i].t0 * 3u64
             let t1 = t0 + g.m.pays[i].nt * 3u64
             let t = t0
@@ -134,10 +217,10 @@ fn terres(mut g: Jeu, u: Vue) {
     }
 }
 
-fn frontieres(mut g: Jeu, u: Vue) {
+fn frontieres(mut g: Jeu, u: Vue, asp: Aspect, haut: f32) {
     let horizon = std.f32.acos(u.lim)
-    let wd = std.f32.clamp(0.7 + u.r / 900.0, 0.9, 2.2)
-    let c = if g.voile { rgba(0.02, 0.04, 0.12, 0.7) } else { rgba(0.02, 0.05, 0.16, 0.75) }
+    let wd = std.f32.clamp(0.7 + u.r / 900.0, 0.9, 2.2) * asp.epais
+    let c = if g.voile { avec_alpha(asp.trait, asp.trait.a * 0.6) } else { asp.trait }
     let pas = wd * wd * 1.6
     for i in 0..g.m.lignes.len() {
         let l = g.m.lignes[i]
@@ -148,9 +231,9 @@ fn frontieres(mut g: Jeu, u: Vue) {
             for k in 0..l.n {
                 let p = g.m.pts[l.p0 + k]
                 let z = dot(p, u.c)
-                let q = u.f / (u.d - z)
-                let x = u.cx + dot(p, u.e) * q
-                let y = u.cy - dot(p, u.n) * q
+                let q = u.f / (u.d - z * haut)
+                let x = u.cx + dot(p, u.e) * haut * q
+                let y = u.cy - dot(p, u.n) * haut * q
                 let v = z > u.lim
                 if !v || !lv {
                     lx = x
@@ -198,13 +281,16 @@ pub fn render(mut g: Jeu) {
     }
     g.out.clear()
     let u = vue(g)
+    let asp = aspect(g.rendu)
     // Le fond de nuit est le premier dessin de la liste : dans le navigateur, le globe est peint sous l'interface.
-    quad(mut g.out, 0.0, 0.0, g.w, 0.0, g.w, g.h, 0.0, g.h, ui.Color.srgb(4u8, 6u8, 20u8, 1.0))
-    etoiles(mut g, u)
-    disque(mut g, u)
-    graticule(mut g, u)
-    terres(mut g, u)
-    frontieres(mut g, u)
+    quad(mut g.out, 0.0, 0.0, g.w, 0.0, g.w, g.h, 0.0, g.h, asp.fond)
+    etoiles(mut g, u, asp.etoiles)
+    disque(mut g, u, asp)
+    graticule(mut g, u, asp)
+    let haut = 1.0 + asp.hauteur
+    if asp.hauteur > 0.0 { terres(mut g, u, asp, 1.0, true) }
+    terres(mut g, u, asp, haut, false)
+    frontieres(mut g, u, asp, haut)
     anneau(mut g, u)
 }
 
