@@ -1,6 +1,14 @@
 # Globe-trotteur
 
-Quiz de géographie sur une planète en 3D, écrit en [Blood](https://blood-lang.org) v0.0.29. Client lourd pour macOS et Windows : pas de navigateur, pas de réseau.
+Quiz de géographie sur une planète en 3D, écrit en [Blood](https://blood-lang.org) v0.0.29. Client lourd pour macOS et Windows, et le même code compilé en WebAssembly pour le navigateur.
+
+**▶ Jouer en ligne : <https://eferte.github.io/quizz/>** (ordinateur ou téléphone, rien à installer)
+
+[![Globe-trotteur : le globe s'arrête sur un pays, quatre noms au choix](captures/pays.png)](https://eferte.github.io/quizz/)
+
+| Le menu | La réponse |
+| --- | --- |
+| ![Menu : cinq épreuves, trois niveaux](captures/menu.png) | ![Réponse : nom français, nom anglais et drapeau](captures/verdict.png) |
 
 On fait tourner le globe à la souris, on zoome à la molette, et on répond à dix questions par partie.
 
@@ -21,6 +29,8 @@ Trois niveaux : **Facile** (62 pays connus), **Normal** (tous les pays de plus d
 **Classement.** Chaque épreuve a un tableau par niveau (15 tableaux), qui garde les dix meilleures parties, triées au score puis au temps de réponse cumulé. Une partie qui y a sa place demande un nom en fin de partie : Entrée l'enregistre ; Échap, « Passer » ou un nom vide n'enregistrent rien. Le bouton « Classement » du menu montre tous les tableaux. Ils sont gardés dans `classement.dat`.
 
 **Son.** Bruitages et musique d'ambiance en boucle, tous synthétisés par `tools/build_sons.mjs`. La roue dentée (menu et barre du haut) ouvre les paramètres : volume des bruitages et volume de la musique, de 0 (coupé) à 10, et son du globe qui tourne (Roue, Harpe, Synthé ou Souffle, qu'on écoute en cliquant). Le tout est gardé dans `reglages.dat`.
+
+**Aspect du globe.** Cinq rendus au choix dans les paramètres : Couleurs, Traits (frontières seules), Relief, Atlas (vieux parchemin) et Néon.
 
 | Commande | Action |
 | --- | --- |
